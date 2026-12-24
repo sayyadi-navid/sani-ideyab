@@ -1,0 +1,22 @@
+name: Feature request
+description: Propose a research or reporting improvement
+title: '[Feature]: '
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence or a concrete example (redacted)
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Proposed acceptance criteria and impact on evidence quality
+    validations:
+      required: true

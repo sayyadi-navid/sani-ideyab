@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ideayab-engine"
+version = "1.5.0"
+description = "Local evidence-backed opportunity research engine"
+requires-python = ">=3.10"
+dependencies = []
+license = {file = "LICENSE"}
+readme = "README.md"
+
+[project.scripts]
+ideayab = "ideayab_engine.__main__:main"
+
+[tool.setuptools]
+package-dir = {"" = "skill/ideayab/scripts"}
+py-modules = ["evidence", "collect", "collect_html"]
+
+[tool.setuptools.packages.find]
+where = ["skill/ideayab/scripts"]
+include = ["ideayab_engine*"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
