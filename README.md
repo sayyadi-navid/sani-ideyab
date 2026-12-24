@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/ideayab-banner.svg" alt="Sani IdeYab: evidence first, better product decisions" width="100%"></p>
+<p align="center"><img src="assets/ideayab-banner-sani.png" alt="Sani IdeYab: evidence first, better product decisions, with Sani the curious golden puppy mascot" width="100%"></p>
 
 # Sani | IdeYab
 

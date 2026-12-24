@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/ideayab-banner.svg" alt="سانی ایده‌یاب؛ از شواهد تا تصمیم محصول" width="100%"></p>
+<p align="center"><img src="assets/ideayab-banner-sani.png" alt="سانی ایده‌یاب؛ از شواهد تا تصمیم محصول، همراه سانی سگ کنجکاو" width="100%"></p>
 
 # سانی ایده‌یاب | Sani IdeYab
 
