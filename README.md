@@ -75,7 +75,7 @@ Installs, ratings, advertised prices and project budgets are market signals, not
 
 No independent GUI or background scheduler is shipped with the skill. Follow-up scheduling requires host support and clear user authorization. No automatic scraping bypass, automatic investment recommendation or automatic product development is implied.
 
-## Version 1.5.0: quality you can inspect
+## Version 1.5.1: quality you can inspect
 
 **335 internal automated tests passed.** Overall acceptance remains partial: independent semantic review and full evidence coverage remain open. [Read the release-quality summary](docs/release-quality-1.5.md). Internal test datasets and private research are not distributed.
 
@@ -88,3 +88,5 @@ See the public release-quality summary for the verified scope and limitations. A
 ## License
 
 Released under the [MIT License](LICENSE). All figures in the release-quality report describe specific tests or limited observations, not commercial forecasts.
+
+Public patch 1.5.1 fixes JSON output on Windows consoles that cannot encode Persian characters. Core research logic is unchanged.

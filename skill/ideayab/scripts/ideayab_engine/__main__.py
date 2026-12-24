@@ -1,6 +1,7 @@
 """CLI entrypoint for Ideayab."""
 import argparse
 import json
+import sys
 from pathlib import Path
 from evidence import audit, read_rows
 from .models import Plan, SOURCE_LIMITS
@@ -31,6 +32,13 @@ def write_output(data, path=None):
         temp.write_text(text + '\n', encoding='utf-8')
         temp.replace(dest)
     else:
+        # Keep JSON valid on legacy Windows code pages and redirected consoles.
+        encoding = getattr(sys.stdout, "encoding", None)
+        if encoding:
+            try:
+                text.encode(encoding)
+            except UnicodeEncodeError:
+                text = json.dumps(data, ensure_ascii=True, indent=2, allow_nan=False)
         print(text)
 
 def export_rows(rows, path):

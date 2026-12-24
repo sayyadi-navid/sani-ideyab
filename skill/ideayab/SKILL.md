@@ -2,7 +2,7 @@
 name: ideayab
 description: Discover and validate evidence-backed software, app, SaaS, service and business opportunities from real reviews, public job requests with stated budgets, competitors and market signals. Use for market-gap research, product discovery, feature selection, demand validation and opportunity prioritization in Iran or other specified markets.
 ---
-# ایده‌یاب | 1.5.0
+# ایده‌یاب | 1.5.1
 هدف: ایدهٔ قابل آزمون برای مشتری قابل دسترسی، نه تعداد زیاد ایده یا تضمین درآمد. پیش‌فرض بازار ایران و پاسخ فارسی است. بازار جهانی را فقط با برچسب جدا تحلیل کن.
 
 
