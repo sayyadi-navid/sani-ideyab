@@ -4,6 +4,8 @@
 
 **اسکیل پژوهش محصول، کشف فرصت و امکان‌سنجی مبتنی بر شواهد، همراه با موتور پژوهشی محلی پایتون.**
 
+> **پیش‌انتشار برای ارزیابی:** [نسخهٔ ۱.۱۱.۱ و فایل‌های دانلود](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.1-rc.1) · [راهنمای نصب فارسی همین نسخه](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.1-rc.1/docs/quickstart.fa.md). راهنماهای زیر مربوط به نسخهٔ ۱.۵.۱ هستند؛ اعتبارسنجی زنده همچنان ادامه دارد.
+
 [English](README.md) · [شروع سریع](docs/quickstart.fa.md) · [روش‌شناسی](docs/evidence-and-methodology.md) · [نمونه پرونده](docs/report-example.md)
 
 ## ایده‌یاب چه مسئله‌ای را حل می‌کند؟
