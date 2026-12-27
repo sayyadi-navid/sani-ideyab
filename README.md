@@ -4,6 +4,8 @@
 
 **An evidence-first agent skill and local research engine for product discovery and feasibility.**
 
+> **Evaluation preview:** [v1.11.1-rc.1 and downloads](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.1-rc.1) · [Preview install guide](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.1-rc.1/docs/quickstart.md). The guides below describe the older 1.5.1 line; live validation is ongoing.
+
 [فارسی](README.fa.md) · [Quick start](docs/quickstart.md) · [Methodology](docs/evidence-and-methodology.md) · [Example dossier](docs/report-example.md) · [Architecture](docs/architecture-overview.md)
 
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white) ![Agent Skill](https://img.shields.io/badge/Agent%20Skill-Local%20CLI-0d9488) ![Research](https://img.shields.io/badge/Research-Evidence--first-334155)
