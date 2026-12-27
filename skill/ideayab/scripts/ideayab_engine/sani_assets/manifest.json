@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "attribution": "Sani | IdeYab. Static mascot and eight poses. See the accompanying guide.",
+  "static_only": true,
+  "palette": {
+    "honey": "#DE9D4F",
+    "cream": "#FFF2D8",
+    "caramel": "#8B5934",
+    "teal": "#5EEAD4",
+    "navy": "#0F172A"
+  },
+  "files": {
+    "idle": {
+      "file": "idle.png",
+      "sha256": "c099d26ae51b76fa3a0167a911231451ce25a76b061cb95528b98fb2b8b3b97b",
+      "bytes": 100132,
+      "width": 281,
+      "height": 360,
+      "mode": "RGB",
+      "alt_fa": "سانی در حالت آماده",
+      "alt_en": "Sani sitting calmly"
+    },
+    "think": {
+      "file": "think.png",
+      "sha256": "cd3e2095862b79cf20c4f1caeb6bbf3c17b6d966e7791adacf024b5b14ac62dc",
+      "bytes": 101905,
+      "width": 273,
+      "height": 360,
+      "mode": "RGB",
+      "alt_fa": "سانی در حال فکرکردن",
+      "alt_en": "Sani thinking with paw on chin"
+    },
+    "research": {
+      "file": "research.png",
+      "sha256": "678f022e80b2daebc15644a17485864fe6c10afdbaec2839019b84b84f30fc75",
+      "bytes": 106003,
+      "width": 275,
+      "height": 360,
+      "mode": "RGB",
+      "alt_fa": "سانی با ذره‌بین در حال پژوهش",
+      "alt_en": "Sani examining with a magnifier"
+    },
+    "aha": {
+      "file": "aha.png",
+      "sha256": "68ec320400be8682747c2301fcbf06eee34c9f28f9c78ff53238145577f29280",
+      "bytes": 107952,
+      "width": 298,
+      "height": 360,
+      "mode": "RGB",
+      "alt_fa": "سانی سرنخ معتبر تازه پیدا کرده",
+      "alt_en": "Sani reacting to a valid new clue"
+    },
+    "wave": {
+      "file": "wave.png",
+      "sha256": "9cb344b2c8f852219f887d8d882f6aeecb7e7d03643204776dd5e4010ef195b0",
+      "bytes": 108204,
+      "width": 286,
+      "height": 360,
+      "mode": "RGB",
+      "alt_fa": "سانی در حال خوش‌آمدگویی",
+      "alt_en": "Sani waving hello"
+    },
+    "celebrate": {
+      "file": "celebrate.png",
+      "sha256": "d11b255902d6b963a4ca9190da8f469b89a06fd62d8b5e111fd58af42d550055",
+      "bytes": 96783,
+      "width": 256,
+      "height": 360,
+      "mode": "RGB",
+      "alt_fa": "سانی پایان موفق تأییدشده را جشن می‌گیرد",
+      "alt_en": "Sani celebrating verified completion"
+    },
+    "concern": {
+      "file": "concern.png",
+      "sha256": "94fcc86ccf5e3fed0be086bed7b8f65dab4d60a2061dad8624a5cd8fa00d5b1e",
+      "bytes": 106055,
+      "width": 275,
+      "height": 360,
+      "mode": "RGB",
+      "alt_fa": "سانی نگران شکاف یا خطای پژوهش است",
+      "alt_en": "Sani concerned about incomplete evidence"
+    },
+    "rest": {
+      "file": "rest.png",
+      "sha256": "754207616c6febbae74dcbbc483b261986c3070d1904a401a791db3631b82772",
+      "bytes": 95642,
+      "width": 320,
+      "height": 303,
+      "mode": "RGB",
+      "alt_fa": "سانی منتظر ادامه است",
+      "alt_en": "Sani resting while waiting"
+    },
+    "mascot": {
+      "file": "mascot.png",
+      "sha256": "954ad5bed7440c12b15a89e3497248af0041a537edcd8c381e68f0a7d1a26ca5",
+      "bytes": 117196,
+      "width": 384,
+      "height": 384,
+      "mode": "RGBA",
+      "alt_fa": "کاراکتر اصلی سانی، سگ طلایی با دستمال فیروزه‌ای",
+      "alt_en": "Original golden Sani dog with teal bandana"
+    }
+  },
+  "guide_sha256": "7cd3e751f9c70ec78dbd527540034b75c5044a309571a8ac2d5e4b8cd40e8817",
+  "total_asset_bytes": 939872
+}

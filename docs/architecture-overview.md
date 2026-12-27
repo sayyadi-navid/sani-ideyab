@@ -1,0 +1,34 @@
+# From proposal to evidence · از طرح تا شواهد
+
+[English overview](../README.md) · [راهنما](../README.fa.md) · [Operating rules](../skill/ideayab/references/workflow.md)
+
+The skill is a text workflow. The optional Python engine lives in [skill/ideayab/scripts/ideayab_engine](../skill/ideayab/scripts/ideayab_engine/). Stable evidence and access decisions belong to the local engine and authorized operator. A conversation alone cannot establish either.
+
+| Boundary | Implementation | Check |
+|---|---|---|
+| Intake and approval | `intake.py`, `execution.py`, `staged_budget.py` | Verify scope, purpose, targets and time. Re-estimation grants no extra work. |
+| Queue and recovery | `research110.py`, `discovery_frontier.py`, `durable_checkpoint.py` | Keep each store/package pair, including late arrivals. Reserve before dispatch. Preserve unresolved attempts. |
+| Page identity | `native_identity.py`, `listing_admission.py`, `pdp_validity.py` | Compare the observed page with the requested product. Hold conflicts and incomplete descriptions. |
+| Proposed competitors | `scope_relevance.py`, `application_role.py` | Inspect the full description for use and audience. Review the underlying clauses for wrong actors, negation or ambiguity. |
+| Text and provenance | `public_page.py`, `public_walk.py`, `review_snapshot.py`, `review_archive.py` | Preserve each observation. Match complete text conservatively. Record repeats, changes, missing controls and gaps. |
+| Decision | `research_intelligence.py`, `decision.py`, `sharing.py` | Check evidence references, counters, permissions and unknowns before any decision or share. |
+
+## What to count
+
+The initial set is the baseline for the run. The active set can grow through secondary discovery or change after an approved scope revision. A ready subset is the work currently executable. A zero-length ready queue can coexist with unresolved access or identity failures. Show the initial set, active set, fully reviewed pages, outstanding work and reasons. If a required page is unresolved, report incomplete coverage.
+
+For eligible listings, distinguish totals displayed by a store, rating counts, visible rows, complete attributable texts, repeated occurrences and deduplicated analysis. An observation may be positive, negative, mixed or inconclusive. Complete texts from old or unspecified versions can describe a need. They do not prove that a specific release is affected today.
+
+The local `public-reviews.jsonl` archive and `market-evidence.jsonl` analysis view serve different purposes. Both remain private. A trusted, separately supplied browser can use the optional `visible_host.py` integration. Public operations require checked identity and session continuity. Missing access or a missing next-page control on Myket's web surface may prevent confirmation of the end. No browser, Android runtime or private endpoint credentials are distributed.
+
+Scope rules include a specialized vocabulary for personal finance. Rules may underrecognize other domains or misread an actor. A proposed role needs inspection. It does not independently substantiate a feature or a current user need.
+
+The CLI retains its conservative `public_release_status` field for plan compatibility. A GitHub prerelease does not change the engine's acceptance state. Preserve the original configuration, ledger, checkpoint and operator approvals outside the checkout. Hashes detect inconsistencies against trusted values. They do not authenticate an operator with unrestricted write access.
+
+## راهنمای خواندن خروجی
+
+در کشف اولیه یک مخرج ثبت می‌شود. کشف‌های بعدی به دامنهٔ فعال اضافه می‌شوند و محدودکردن دامنه نیاز به تصمیم صریح دارد. خالی بودن صف آماده ممکن است هم‌زمان با موارد مسدود یا فاقد هویت معتبر رخ دهد. کنار شمار شناسه‌ها، صفحه‌های کاملاً بررسی‌شده و علت هر مورد باقی‌مانده را گزارش کنید.
+
+شمار امتیاز، ردیف قابل مشاهده، متن کامل، رخداد تکراری و متن تحلیل‌شده را جدا بخوانید. آرشیو مشاهدات و دادهٔ تحلیل هر دو خصوصی‌اند. فقدان کنترل ادامه در وب مایکت می‌تواند پوشش را ناقص نگه دارد. برای ادامهٔ عملیات مرورگر، هویت و همان نشست باید احراز شوند. هیچ کلاینت اندروید یا مرورگر همراه بسته ارائه نمی‌شود.
+
+واژگان تخصصی برخی قواعد از جمله در حوزهٔ مالی شخصی دامنهٔ محدودی دارند. ارتباط پیشنهادی باید با متن کامل، نقش فاعل و شاهد مخالف بررسی شود. برچسب پیش‌انتشار GitHub تغییری در وضعیت پذیرش داخلی طرح ایجاد نمی‌کند. پرونده و مجوزها را بیرون مخزن نگه دارید.

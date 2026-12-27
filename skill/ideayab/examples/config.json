@@ -1,0 +1,77 @@
+{
+  "schema_version": 5,
+  "intake": {
+    "schema_version": 1,
+    "mode": "feasibility",
+    "idea": "shop inventory ledger",
+    "market": "IR",
+    "kind": "utility",
+    "platform": "android",
+    "depth": "comprehensive",
+    "audience": "shopkeeper",
+    "dataset": "synthetic",
+    "use_defaults": true
+  },
+  "query_plan": {
+    "idea": "shop inventory ledger",
+    "jobs": [
+      "manage inventory"
+    ],
+    "audience_terms": [
+      "shopkeeper"
+    ],
+    "specific_terms": [
+      "stock levels"
+    ],
+    "synonyms": [
+      "stock count"
+    ]
+  },
+  "critical_jobs": [
+    {
+      "id": "j1",
+      "job": "manage inventory",
+      "capability": "stock count",
+      "queries": [
+        "manage inventory offline"
+      ],
+      "counter_queries": [
+        "stock count lost"
+      ],
+      "identity_queries": [
+        "shop inventory ledger publisher"
+      ]
+    }
+  ],
+  "coverage_floor": {
+    "families": 1,
+    "direct_products": 1,
+    "review_products": 1,
+    "stars": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "profile_ratio": 0.5,
+    "normalized_date_ratio": 0.5,
+    "required_strata": [],
+    "basis": "synthetic acceptance cohort"
+  },
+  "pages_per_query": 1,
+  "records_per_product": 10,
+  "budget": {
+    "requests": 4,
+    "seconds": 100,
+    "records": 100,
+    "stages": {
+      "discovery": 2,
+      "profile": 2
+    },
+    "per_provider": {
+      "bazaar": 2,
+      "myket": 2
+    }
+  }
+}

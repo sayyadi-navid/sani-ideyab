@@ -1,0 +1,28 @@
+# Changelog · تغییرات
+
+## v1.11.1-rc.1 · Prerelease
+
+Changes since the public v1.5.1 preview, grouped by what users can inspect.
+
+- Plan work in stages with an explicit scope, request and retry budgets, time limits and an approval tied to the current state.
+- Follow discovery through a persistent per-store queue, full product descriptions and auditable dispositions. Preserve late discoveries.
+- Separate observed page identity from expected identity. Review public text against its source and location.
+- Reconcile changing lists of reviews. Retain prior observations when rows are added, reordered or disappear. Record interrupted targets separately from remaining work.
+- Distinguish full-text observations from deduplicated analysis and uncertainty. Make a conditional draft and inspect it in text or local HTML where supported.
+- Package the bilingual guides, portable skill, fictional intake and offline planning check. Distribution `1.11.1rc1` retains engine `1.11.1` and CLI build `1rc1`.
+
+Live validation is ongoing. Domain rules, Myket public web coverage, host UI and broad semantic accuracy have limits. No in-place migration from a public v1.5.x workspace is established. Retain earlier installations and project directories separately.
+
+### فارسی
+
+از پیش‌انتشار عمومی قبلی، طرح مرحله‌ای با سقف منابع و تأیید وابسته به وضعیت، صف پایدار صفحه‌ها، بررسی شرح کامل و تفکیک هویت مورد انتظار از مشاهده‌شده اضافه شده است. تغییر ترتیب فهرست نظرها یا ناپدیدشدن ردیف‌ها تاریخچه را حذف نمی‌کند. رخدادها و تحلیل بدون شمارش تکرار جدا هستند. راهنمای دوزبانه، مهارت قابل‌حمل و نمونهٔ ساختگی طرح آفلاین همراه بسته‌اند.
+
+اعتبارسنجی زنده ادامه دارد. دقت قواعد تخصصی، پوشش وب مایکت و نمایش بومی میزبان‌ها محدودیت دارند. سازگاری ارتقای مستقیم فضای کاری نسخه‌های ۱٫۵ تأیید نشده است. محیط و پروژهٔ قبلی را جدا نگه دارید.
+
+## v1.5.1 · Public preview
+
+Improved JSON output on Windows consoles with limited Unicode support.
+
+## v1.5.0 · Public preview
+
+Introduced the public skill and local engine for evaluating, discovering and revisiting product ideas.

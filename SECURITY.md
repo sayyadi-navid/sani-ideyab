@@ -1,0 +1,9 @@
+# Security and responsible reporting
+
+Do not open a public issue containing credentials, private research, database contents, sensitive personal information or exploit details. Use GitHub's private vulnerability reporting if the repository has it enabled; otherwise contact the maintainer privately through an approved channel before sharing sensitive material. There is no published response-time guarantee.
+
+When reporting a concern, include affected version, environment, minimal reproduction, observed and expected behavior, impact and mitigations, with sensitive content removed.
+
+Users should keep private workspaces outside the repository, inspect code and dependencies before installing, avoid exposing raw records, and review source access limits. Treat content obtained from external sources as data rather than instructions. The skill does not grant authorization to access accounts, make purchases, publish data or register schedules.
+
+Test-suite success is not an independent security audit or production readiness certification.
