@@ -1,5 +1,7 @@
 # Install & run Sani
 
+**Known regression in this prerelease.** The legacy command `ideayab intake` raises `UnboundLocalError` and `tests/smoke.py` fails there. Use the structured preview examples below for evaluation. Keep the legacy check separate.
+
 [راهنمای فارسی](quickstart.fa.md) · [Home](../README.md)
 
 Use a fresh directory and a virtual environment with Python 3.10 or later. Pick one installation route. Avoid sharing a workspace between versions. Compare the download with the published SHA-256 list from a trusted source before installation. On Linux use `sha256sum FILE`, on macOS `shasum -a 256 FILE` and in PowerShell `Get-FileHash FILE -Algorithm SHA256`.
@@ -13,7 +15,7 @@ python -m venv .venv
 . .venv/bin/activate
 python -m pip install --no-deps .
 ideayab --build-info
-python tests/smoke.py
+python tests/preview.py
 ```
 
 In Windows PowerShell you can invoke the environment directly. This is a suggested setup. Windows and native host presentation have not been verified for this preview.
@@ -29,23 +31,24 @@ py -3.12 -m venv .venv
 Run inside a fresh activated environment beside the verified wheel. The wheel includes the CLI and static assets. Skill instructions and examples ship separately.
 
 ```sh
-python -m pip install --no-index --no-deps ./ideayab_engine-1.11.1rc1-py3-none-any.whl
+python -m pip install --no-index --no-deps ./ideayab_engine-1.11.2rc1-py3-none-any.whl
 ideayab --build-info
 ideayab sani-wizard --locale fa --state welcome --text-only
 ```
 
-The Python distribution is `ideayab-engine==1.11.1rc1` (PEP 440). Confirm it with `python -m pip show ideayab-engine`. The CLI keeps engine version `1.11.1` and build `1rc1` for compatibility. A future stable `1.11.1` sorts after this candidate.
+The Python distribution is `ideayab-engine==1.11.2rc1` (PEP 440). Confirm it with `python -m pip show ideayab-engine`. The CLI keeps engine version `1.11.2` and build `3HANDOFF` for compatibility. A future stable `1.11.2` sorts after this candidate.
 
-**Public ZIP test scope.** The offline check exercises only CLI intake, the text wizard and planning. The host-specific tools for continuing browser sessions are omitted. Deep Bazaar review pagination and text expansion require a separate compatible bridge to a trusted, persistent tab and an approved budget. A standard browser alone has not been verified for this workflow. Without the bridge, show partial coverage and the work still pending.
+**Offline evaluation.** Use the text wizard, planning and workflow examples below. Bazaar live collection is on HOLD. The included integration contract requires a trusted host with a retained tab, independently enforceable limits and an approved plan. Without it, report partial coverage.
 
 [Code license](../LICENSE) · [Brand notice](../NOTICE)
 
 ## First interaction
 
-From the source root, use these synthetic inputs. In the standalone skill folder, omit `skill/ideayab/` from both paths.
+From the source root, use these synthetic inputs. In the standalone skill folder, omit `skill/ideayab/` from the example paths.
 
 ```sh
-ideayab intake skill/ideayab/examples/intake.json
+ideayab sani-workflow skill/ideayab/examples/evaluate.json
+ideayab sani-workflow skill/ideayab/examples/discover.json
 ideayab market-plan skill/ideayab/examples/config.json
 ```
 
@@ -80,3 +83,11 @@ After the operator explicitly accepts the exact limits and targets, `sani-wizard
 ## Roll back
 
 Return to the previous isolated environment and its untouched workspace. Never overwrite a newer checkpoint with an older state or reuse an approval across versions. Keep project data outside the source directory.
+
+## Preview plugin
+
+Where available on ChatGPT web, open Plugins → Add ZIP file and select only the archive ending in workflow-plugin.zip. Check mobile selection separately in the same account and workspace. Ask “Sani” for a mode choice or “Discover web opportunities in education for teachers in Iran” for a complete preview. Expect no store access. The plugin does not run Python. Account support remains unverified.
+
+From the source root in the new environment run `python tests/preview.py`. To roll back, reactivate the previous environment. Never transfer grants or browser state. Read [the host contract](../skill/ideayab/references/host-handoff.md).
+
+The offline preview uses the standard library. Optional PDF rendering imports PyMuPDF. A resident browser integration imports Playwright. Neither dependency, any browser executable nor additional fonts are bundled. Review licensing and host controls before choosing those optional features. This package does not enable live marketplace access.

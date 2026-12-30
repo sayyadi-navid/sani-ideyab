@@ -401,8 +401,13 @@ class DurableCheckpointStore:
             raise ValueError("JSON object state and nonempty reason required")
         state = _copy_json(state)
         with self.lock():
+            observed = self._cache["report"]["receipt"] if self._cache else None
             report = self._fast_head()
             self._require_verified(report, allow_empty=True)
+            if observed and observed != report.get("receipt"):
+                raise RecoveryRequired("checkpoint changed before append")
+            from . import verified_head as vh
+            anchored = vh.check_tip(self, report)
             prior = report["receipt"]
             old_generation = prior["generation"] if prior else 0
             if expected_generation is not None and (type(expected_generation) is not int or expected_generation != old_generation):
@@ -421,6 +426,9 @@ class DurableCheckpointStore:
                 envelope['state']=journal.encode(self,state,report['state'],previous,generation,reason=='audit_compaction')
             elif prior and prior.get('encoding')==journal.CODEC:
                 raise RecoveryRequired('cannot switch journal authority')
+            windows = vh.validate_delta(self, report['state'], state, reason) if anchored else None
+            if reason == 'native_reserved':
+                self._dispatch_parent = report['state']
             envelope["chain_sha256"] = fingerprint(envelope)
             receipt = self._receipt(envelope)
             self._immutable(self.generation_path(generation), _bytes(envelope),
@@ -438,6 +446,8 @@ class DurableCheckpointStore:
                        "current_repaired": False}
             self._cache = {"report": updated, "first_state": deepcopy(state) if generation == 1 else self._cache["first_state"],
                            "signatures": self._signatures()}
+            if anchored:
+                vh.publish(self, windows)
             return deepcopy(receipt)
 
     def compact(self, *, expected_chain, confirmed=False):
@@ -462,6 +472,8 @@ class DurableCheckpointStore:
         with self.lock():
             report = self._scan()
             self._require_verified(report)
+            from .verified_head import check_tip
+            check_tip(self, report)
             return deepcopy(report["state"])
 
     def recover(self, *, repair_current=False):
@@ -472,6 +484,10 @@ class DurableCheckpointStore:
         """
         with self.lock():
             report = self._scan()
+            from .verified_head import pin
+            trusted = pin(self)
+            if trusted and trusted['head'] not in report['history']:
+                raise RecoveryRequired('detached or rolled back history')
             if repair_current and report["status"] == "corrupt_history":
                 raise CheckpointCorruption("corrupt history cannot be automatically rolled back")
             if repair_current and report["status"] == "recovery_required":
@@ -483,6 +499,9 @@ class DurableCheckpointStore:
                 self._require_verified(report)
                 report["current_repaired"] = True
                 report["recovery_issues"] = prior_issues
+            if trusted and report['receipt'] != trusted['head']:
+                report['safe_to_resume'] = False
+                report['issues'].append({'code':'verified_index_rebuild_required'})
             return deepcopy(report)
 
     def history(self):
@@ -541,6 +560,9 @@ class DurableCheckpointStore:
             receipt = report["receipt"]
             if expected_state_sha256 is not None and expected_state_sha256 != receipt["state_sha256"]:
                 raise RecoveryRequired("report state binding is stale")
+            from . import artifact_blocks as blocks, verified_head, __version__, BUILD
+            verified_head.check_tip(self,report)
+            packed = receipt.get("encoding")==journal.CODEC
             identifier = f"b{receipt['generation']:012d}-" + uuid.uuid4().hex
             staging = self.artifacts_path / (".pending-" + uuid.uuid4().hex)
             final = self.artifacts_path / identifier
@@ -549,11 +571,16 @@ class DurableCheckpointStore:
             try:
                 for name in sorted(payloads):
                     payload = payloads[name]
-                    self._immutable(staging / name, payload)
-                    records[name] = {"sha256": hashlib.sha256(payload).hexdigest(), "bytes": len(payload)}
+                    if packed:
+                        records[name] = blocks.put(self,payload)
+                    else:
+                        self._immutable(staging / name, payload)
+                        records[name] = {"sha256": hashlib.sha256(payload).hexdigest(), "bytes": len(payload)}
                     self._event("artifact_file_fsynced", name=name, bundle_id=identifier)
                 manifest = {"format": ARTIFACT_FORMAT, "bundle_id": identifier, "created_at": _now(),
                             "reason": reason, "checkpoint": deepcopy(receipt), "files": records}
+                if packed:
+                    manifest.update(storage=blocks.FORMAT, renderer=[__version__,BUILD])
                 manifest["manifest_sha256"] = fingerprint(manifest)
                 self._immutable(staging / "manifest.json", _bytes(manifest))
                 self._sync_dir(staging)
@@ -562,6 +589,9 @@ class DurableCheckpointStore:
                 sio.move_bundle(staging,final)
                 self._sync_dir(self.artifacts_path)
                 self._event("artifact_bundle_published", bundle_id=identifier)
+                # A changed generation cannot become the current report.
+                self._read_pointer(self.current_path,receipt,"current")
+                verified_head.check_tip(self, report)
                 pointer = {"format": ARTIFACT_FORMAT, "bundle_id": identifier,
                            "manifest_sha256": manifest["manifest_sha256"]}
                 pointer["pointer_sha256"] = fingerprint(pointer)
@@ -576,6 +606,8 @@ class DurableCheckpointStore:
         with self.lock():
             report = self._scan()
             self._require_verified(report)
+            from . import artifact_blocks as blocks, verified_head
+            verified_head.check_tip(self,report)
             pointer = None
             if bundle_id is None:
                 pointer = _read_json(self.artifact_current_path)
@@ -601,10 +633,17 @@ class DurableCheckpointStore:
             current_matches = checkpoint == report["receipt"]
             if require_current and not current_matches:
                 raise RecoveryRequired("artifact bundle belongs to an earlier checkpoint")
-            if {p.name for p in bundle.iterdir()} != set(manifest["files"]) | {"manifest.json"}:
+            if manifest.get("storage") not in (None,blocks.FORMAT):
+                raise CheckpointCorruption("unknown artifact format")
+            packed=manifest.get("storage")==blocks.FORMAT
+            names=set() if packed else set(manifest["files"])
+            if {p.name for p in bundle.iterdir()} != names | {"manifest.json"}:
                 raise CheckpointCorruption("artifact inventory differs from manifest")
             for name, expected in manifest["files"].items():
                 self._artifact_name(name)
+                if packed:
+                    blocks.read(self,expected)
+                    continue
                 path = bundle / name
                 if not stat.S_ISREG(path.lstat().st_mode):
                     raise CheckpointCorruption("unsafe artifact file")
@@ -613,12 +652,37 @@ class DurableCheckpointStore:
                     raise CheckpointCorruption("artifact bytes differ: " + name)
             return {**deepcopy(manifest), "current_state_matches": current_matches}
 
+    def artifact_bytes(self, manifest, name):
+        """Read a verified manifest entry, including unmodified v1 bundles."""
+        from . import artifact_blocks as blocks
+        self._artifact_name(name)
+        record = manifest["files"][name]
+        if manifest.get("storage")==blocks.FORMAT:
+            return blocks.read(self,record)
+        if not BUNDLE_NAME.fullmatch(manifest["bundle_id"]):
+            raise CheckpointCorruption("invalid bundle id")
+        payload = sio.checked(self.artifacts_path / manifest['bundle_id'] / name).read_bytes()
+        if hashlib.sha256(payload).hexdigest()!=record['sha256']:
+            raise CheckpointCorruption('artifact drift')
+        return payload
+
     def artifact_path(self, name, *, bundle_id=None, require_current=True):
         self._artifact_name(name)
         manifest = self.verify_artifacts(bundle_id=bundle_id, require_current=require_current)
         if name not in manifest["files"]:
             raise FileNotFoundError("artifact is not present in the verified bundle")
-        return self.artifacts_path / manifest["bundle_id"] / name
+        if "storage" not in manifest:
+            return self.artifacts_path / manifest["bundle_id"] / name
+        path=sio.checked(self.path/"materialized"/manifest["bundle_id"]/name)
+        data=self.artifact_bytes(manifest,name)
+        with self.lock():
+            if require_current:
+                self._read_pointer(self.current_path,manifest["checkpoint"],"current")
+            if not path.exists():
+                self._immutable(path,data)
+            if path.read_bytes()!=data:
+                raise CheckpointCorruption("exported artifact drift")
+        return path
 
 
 def store(directory, fault_hook=None):

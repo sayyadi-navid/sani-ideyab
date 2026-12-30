@@ -210,6 +210,28 @@ def _allocate(n, weights):
 
 def proposal(state, entries, pending, selection=None):
     sel = deepcopy(selection or {})
+    if isinstance(sel,dict) and set(sel)&{'review_set','queue_sha256','inventory_sha256','action_limits','route_health','review_campaign'}:
+        from . import review_queue as rq,public_walk as walk
+        require(set(sel)<={'review_set','queue_sha256','inventory_sha256','action_limits','route_health','review_campaign','stages','providers',
+                           'requests','seconds','records','resources','wall_seconds'}
+                and sel.get('stages')==['reviews'],'review authority requires a separate reviews tranche')
+        if 'review_set' in sel:
+            require(rq._hex(sel.get('queue_sha256')),'pin the inventory')
+            require(rq._hex(sel['inventory_sha256']) and
+                    fingerprint([rq.validate(state,sel['review_set']),sel['inventory_sha256']])==sel['queue_sha256'],
+                    'different role inventory')
+        else:
+            require('queue_sha256' not in sel and state['plan'].get('public_technical_target'),
+                    'review evidence required')
+        providers=sel.get('providers',list(PROVIDERS[:2]))
+        require(isinstance(providers,list) and providers and len(set(providers))==len(providers)
+                and set(providers)<=set(PROVIDERS[:2]),'invalid review providers')
+        require(not state.get('inflight') and state['status'] not in ('stopped','host_required','running'),
+                'paused case required')
+        candidates=[t for t in walk.scheduled(state,sel.get('review_set'),legacy='review_campaign' not in sel,rules=sel.get('review_campaign')) if t['provider'] in providers
+                    and (not state['plan'].get('public_technical_target') or t in pending)]
+        require(candidates,'no permitted visible tasks for this store and scope')
+        return walk.proposal(state,candidates,sel)
     if isinstance(sel,dict) and 'follow_up' in sel:
         from .follow_up import proposal as follow_up_proposal
         return follow_up_proposal(state,entries,sel)
@@ -343,6 +365,15 @@ def add_batch(state, delta, approval):
              'start_model_seconds': state.get('model_seconds', 0), 'retry_remaining': delta['retry_reserve'],
              'started_at': state['updated_at'], 'transfers': [],
              'retry_authority_version': 'retry-authority-1.10.2-v1', 'retry_slots': []}
+    from . import review_campaign as campaign
+    if campaign.config(batch):
+        batch['started_at']=campaign.utc().isoformat()
+        if state['plan']['scope']['dataset']=='real':
+            from .review_runtime import policy
+            require(policy(batch) and campaign.instant(policy(batch)['host']['checked_at'])<=campaign.utc(),
+                    'a new real campaign requires an offline host probe and a continuous runner')
+        require(campaign.seconds_left(batch,batch['started_at'])>=state['research18']['policy']['min_timeout'],
+                'campaign expired or too short to activate')
     batch['batch_sha256'] = fingerprint(batch)
     state['research110']['batches'].append(batch)
     if len(state['research110']['batches']) == 1:
@@ -372,6 +403,10 @@ def remaining(state):
                                ('model_seconds', state.get('model_seconds', 0), b['start_model_seconds'])]:
         out[key] = max(0, limits[key] - (current - start))
     out['records']=max(0,out['records']-sum(r.get('public_slots',0) for r in state['receipts'][b['start_receipt']:]))
+    quarantine=sum(r['timing_reservation']['visible_limit']['records']
+                   for r in state['receipts'][b['start_receipt']:] if r['status']=='interrupted_unknown'
+                   and 'visible_limit' in r.get('timing_reservation',{}))
+    out['records']=max(0,out['records']-quarantine)
     out['resources']=meter.remaining(state)
     return out
 
@@ -382,6 +417,8 @@ def unused(state, pending):
     if rem['requests']:
         if not pending: reasons.append('no_known_pending_tasks_not_proof_of_market_completion')
         if not rem['seconds']: reasons.append('engine_time_exhausted')
+        if state.get('stop_reason')=='interrupted_unknown' and rem['seconds']:
+            reasons.append('paused_unknown_requires_fresh_route_check_and_approval')
         if not rem['wall_seconds']: reasons.append('active_wall_time_exhausted')
         if not rem['records']: reasons.append('record_limit_or_indivisible_page_spill')
         if state['blocked_providers']: reasons.append('source_access_restricted')

@@ -4,7 +4,7 @@
 
 | Step | Operator check | Stop or continue |
 |---|---|---|
-| Intake and proposal | Read `intake` and `market-plan`. Check audience, tasks, sources, requests, retries, records, bytes and time. | Resolve missing inputs. Don't contact sources during planning. |
+| Intake and proposal | Use `sani-workflow` and `market-plan` with their respective input schemas. Check audience, tasks, sources, requests, retries, records, bytes and time. | Resolve missing inputs. Don't contact sources during planning. |
 | Authorization | In a separate, explicitly approved job use the exact schema 5 plan and its `approval_sha256`. Verify the configuration and public-access permission. | A different hash needs a new review. Preserve reservations and receipts. |
 | Product pages | Read the initial and active counts, outstanding reasons and ready subset in `pdp-queue.json`. Include late and secondary listings keyed by store plus package. | Rank determines order. Check the full description on each admitted page. Keep missing or blocked pages outstanding. |
 | Scope and meaning | Compare the actor, intended user, task, polarity and time. Consider direct, substitute, adjacent and uncertain cases. | A beneficiary, a keyword or a publisher claim cannot establish operated functionality. Flag uncertain meaning for review. |

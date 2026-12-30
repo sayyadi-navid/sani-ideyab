@@ -664,7 +664,7 @@ def run(cfg,workspace,*,confirmed=False,user_choice=None,transport=None,sleep=ti
     raise ValueError("historical research is archive-only; use schema 5 for typed replay")
 
 
-def host_step(cfg,workspace,*,response=None,confirmed=False,source_log=None):
+def host_step(cfg,workspace,*,response=None,confirmed=False,source_log=None,campaign_sha256=None,expected_action=None):
     """Reserve exactly one host tool-call or ingest its actual receipt. This
     does not invoke the host tool itself. Reservation counts even if interrupted.
     No further call may be reserved until it is closed. Host metadata is attested,
@@ -672,7 +672,7 @@ def host_step(cfg,workspace,*,response=None,confirmed=False,source_log=None):
     """
     if cfg.get('schema_version') == 5:
         from .research110 import host_step as host110
-        return host110(cfg,workspace,response=response,confirmed=confirmed,source_log=source_log)
+        return host110(cfg,workspace,response=response,confirmed=confirmed,source_log=source_log,campaign_sha256=campaign_sha256,expected_action=expected_action)
     raise ValueError('legacy host work is archive-only; use schema 5 for typed replay')
 
 

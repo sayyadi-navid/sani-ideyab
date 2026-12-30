@@ -4,7 +4,18 @@
 
 [فارسی](README.fa.md) · [Install & run](docs/quickstart.md) · [Chat instructions](IDEAYAB-CHAT.md) · [How evidence works](docs/architecture-overview.md) · [Changes](CHANGELOG.md)
 
-**Preview · v1.11.1-rc.1** · `ideayab-engine==1.11.1rc1` · Python 3.10+ · English and Persian
+**Known regression in this prerelease.** The legacy command `ideayab intake` raises `UnboundLocalError` and `tests/smoke.py` fails there. Use the structured preview examples below for evaluation. Keep the legacy check separate.
+
+**Preview · v1.11.2-rc.1** · `ideayab-engine==1.11.2rc1` · Python 3.10+ · English and Persian
+
+**[Download this prerelease](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.2-rc.1)** · [Validation and limits](docs/release-notes.md)
+
+## Choose an entry point
+
+- For conversation, the workflow plugin prepares a preview for an idea or open discovery. Account installation on web and mobile is unverified.
+- For local execution, use the standalone skill or wheel in a clean environment. Engine 1.11.2 build 3HANDOFF supports a separate host evidence handoff to the same ledger.
+- **Live Bazaar collection is on HOLD.** Stop without verified route health and explicit authority. Myket coverage is limited to public web access. A missing control leaves the end unconfirmed.
+
 
 IdeYab helps a product team decide what to investigate next. Start with an idea, explore an audience's unmet needs, or compare a previous assessment. A portable skill guides the conversation. The Python CLI plans the work, records source observations and links a decision draft to its evidence.
 
@@ -20,11 +31,12 @@ python -m venv .venv
 python -m pip install --no-deps .
 ideayab --version
 ideayab sani-wizard --state welcome --locale en --text-only
-ideayab intake skill/ideayab/examples/intake.json
+ideayab sani-workflow skill/ideayab/examples/evaluate.json
+ideayab sani-workflow skill/ideayab/examples/discover.json
 ideayab market-plan skill/ideayab/examples/config.json
 ```
 
-Look for `ready` with `execution: not_started` in the intake. In the plan, compare the requested searches, budget, coverage floor and `approval_sha256`. Keep the hash private. Generating the plan gives no permission to run it. Installation from source may fetch build tools. [Wheel, offline and Windows options](docs/quickstart.md).
+Look for `ready_for_preview` and zero network calls. In the plan, compare the requested searches, budget, coverage floor and `approval_sha256`. Keep the hash private. Generating the plan gives no permission to run it. Installation from source may fetch build tools. [Wheel, offline and Windows options](docs/quickstart.md).
 
 ## Choose an entry point
 
@@ -40,7 +52,7 @@ For example, ask *“Evaluate an offline stock counter for small shops. First sh
 
 1. **Discovery.** Each in-scope store and package pair gets a place in a persistent queue, including later discoveries. Card signals only order the work. A queued identifier still needs a product page.
 2. **Product pages.** Inspect every eligible page, its identity and full description. Record incomplete pages, restrictions, contradictions and remaining work. A title or excerpt cannot establish a competing use.
-3. **Reviews.** For eligible products, aim to inspect every permitted public page and expand every accessible review across all star levels. Further Bazaar pages require explicit approval and a separate compatible browser bridge. The host-specific continuation tools are omitted. Myket coverage is limited to its public web surface and may remain partial.
+3. **Reviews.** For eligible products, aim to inspect every permitted public page and expand every accessible review across all star levels. Further Bazaar pages require explicit approval and a separate compatible browser bridge. This package includes a host contract. A trusted operator must supply the browser and enforce the limits. Myket coverage is limited to its public web surface and may remain partial.
 4. **Evidence.** Keep attributed full text, original observations and counterexamples. Missing dates, unknown versions and older reviews can still inform user needs. Repeated text, a rating count or a missing button cannot establish independent users or complete coverage.
 5. **Decision.** Separate observations, publisher statements, hypotheses and unknowns. A comparison matrix or PRD is a draft for human review. A report cannot authorize building, spending or publication.
 

@@ -199,7 +199,11 @@ def validate(s):
             # Keep the actual conservative counters and observed lower bounds.
             # A native indivisible response or timeout can overrun time/raw
             # volume after dispatch, but never authorizes another dispatch.
+            if t.get('page_action'):
+                from .review_limits import check_entry
+                check_entry(row,b)
             timing = row.get('timing_reservation') or {}
+            require(t.get('page_action') or 'visible_limit' not in timing,'wrong resource class')
             rem = timing.get('remaining_at_reservation') or {}
             require(number(rem.get('seconds')) and rem['seconds'] >= s['research18']['policy']['min_timeout'] and
                     number(rem.get('wall_seconds')) and rem['wall_seconds'] >= s['research18']['policy']['min_timeout'] and

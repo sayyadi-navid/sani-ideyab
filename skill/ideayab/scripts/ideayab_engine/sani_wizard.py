@@ -140,3 +140,63 @@ def render(view, *, mascot=True):
     return f'''<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Sani | IdeYab — {title}</title><style>
 :root{{color-scheme:light;--navy:#0F172A;--teal:#5EEAD4;--cream:#FFF2D8;--honey:#DE9D4F}}*{{box-sizing:border-box}}body{{margin:0;background:#f8fafc;color:var(--navy);font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:1.85}}main{{max-width:820px;margin:0 auto;padding:22px}}.brand{{font-weight:700;letter-spacing:.03em;border-bottom:3px solid var(--teal);padding-bottom:10px}}header{{display:flex;align-items:center;gap:18px;margin:18px 0}}.sani{{max-width:136px;height:auto;border-radius:12px;object-fit:contain}}h1{{font-size:25px;line-height:1.5;margin:4px 0}}.small{{font-size:13px;color:#475569}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(122px,1fr));gap:10px}}.metric{{padding:10px;background:white;border:1px solid #cbd5e1;border-radius:10px;display:flex;flex-direction:column}}.metric span{{font-size:13px;color:#475569}}.metric strong{{font-size:20px;font-variant-numeric:tabular-nums}}.choices{{margin-top:18px;border-inline-start:4px solid #0f766e;background:white;border-radius:8px;padding:16px;overflow-wrap:anywhere}}.choices p{{margin:0 0 10px}}.choice-line{{border:1px solid #cbd5e1;background:#f8fafc;border-radius:10px;margin:10px 0;padding:12px;font-size:15px}}footer{{font-size:12px;color:#475569;overflow-wrap:anywhere;margin-top:18px}}@media(max-width:430px){{main{{padding:12px}}header{{gap:10px}}.sani{{max-width:90px}}h1{{font-size:20px}}}}@media(prefers-reduced-motion:reduce){{*{{animation:none!important;transition:none!important}}}}
 </style></head><body><main><div class="brand" dir="ltr">SANI | IDEYAB</div><header>{picture}<div><div class="small">{'نمای ثابت و آفلاین' if ix==0 else 'Offline snapshot'}</div><h1>{title}</h1>{fallback}</div></header><section class="grid" aria-label="{'شاخص‌های ثبت‌شده' if ix==0 else 'Recorded metrics'}">{cards}</section><section class="choices" aria-label="{'گزینه‌ها و محدودیت‌ها' if ix==0 else 'Choices and limitations'}">{body}</section><footer>{stamp}</footer></main></body></html>'''
+
+
+def campaign_preview(view, plan):
+    """Render the verified, post-adjudication basket separately from the raw screen."""
+    from collections import Counter
+    from .models import fingerprint
+    from .execution import require
+    x=plan['public_review_scope']
+    c=x['campaign']
+    host=c['runtime']
+    sel=plan['selection']
+    pages=sel['review_set']['pages']
+    provider,=sel['providers']
+    ids=[t['listing_id'] for t in x['targets']]
+    require(x['basket_sha256']==fingerprint(x['targets']) and len(ids)==len(set(ids))
+            and all(pages[k]['role'] in ('direct','substitute') and pages[k]['locator'][1]==provider
+                    for k in ids),'different reviewed basket')
+    roles=Counter(pages[k]['role'] for k in ids)
+    whole=Counter(p['role'] for p in pages.values() if p['locator'][1]==provider)
+    cost=x['adaptive_forecast'];delta=plan['delta'];cap=x['action_limits']
+    summary=dict(store=provider,reviewed_pages=sum(whole.values()),store_roles=dict(whole),
+            basket_roles=dict(roles),candidate_count=x['store_eligible'],authorized_count=len(ids),
+            basket_sha256=x['basket_sha256'],sessions=c['session_limit'],
+            rebuild=host['rebuild'],estimated_total_seconds=cost['estimated_total_seconds'],
+            live_health='not_established_by_local_probe',additional_depth=None)
+    view['review_preview']=summary
+    if view['locale']=='fa':
+        lines=[
+            f"پیش‌نمایش طرح نظرها در {provider} بر پایهٔ داوری میزبان",
+            f"از {sum(whole.values())} شرح معتبر فروشگاه، {whole['direct']} مستقیم و {whole['substitute']} جایگزین هستند.",
+            f"در این طرح از {x['store_eligible']} گزینه، فقط {len(ids)} شناسه شامل {roles['direct']} مستقیم و {roles['substitute']} جایگزین مجاز می‌شوند.",
+            f"سقف طرح {delta['requests']} اقدام پیاپی، {delta['seconds']} ثانیه موتور، {delta['wall_seconds']} ثانیه فعال، {c['elapsed_seconds']} ثانیه سپری‌شده و {delta['records']} ردیف است.",
+            f"حد هر اقدام {cap['seconds']} ثانیه، {cap['records']} ردیف و {cap['bytes']} بایت است. برآورد آغازین با ذخیرهٔ گزارش {cost['estimated_total_seconds']} ثانیه است.",
+            f"ظرفیت محلی {c['session_limit']} نشست است. بازسازی صریح برای {len(host['rebuild'])} شناسه پیش‌بینی شده است.",
+            "سلامت زندهٔ منبع از آزمون محلی نتیجه نمی‌شود. عمق باقی‌مانده و پایان نامعلوم است. نتیجهٔ مجهول بازپخش نمی‌شود.",
+            "بدون تأیید همین هش تماس انجام نمی‌شود. شناسه‌ها، مهلت و سقف‌های دقیق در ادامه آمده‌اند."]
+        if provider=='myket':lines.append("نبود کنترل عمومی مایکت به معنی پایان نظرها نیست.")
+    else:
+        lines=[
+            f"Reviewed public campaign for {provider}",
+            f"Store profiles {sum(whole.values())}, direct {whole['direct']}, substitute {whole['substitute']}.",
+            f"Authorized basket if approved {len(ids)} of {x['store_eligible']} candidates, direct {roles['direct']}, substitute {roles['substitute']}.",
+            f"Up to {delta['requests']} serial turns, {delta['seconds']} engine seconds, {delta['wall_seconds']} active seconds, {c['elapsed_seconds']} elapsed seconds, {delta['records']} rows.",
+            f"Each turn allows {cap['seconds']} seconds, {cap['records']} rows and {cap['bytes']} bytes. Starting estimate including report allowance {cost['estimated_total_seconds']} seconds.",
+            f"Local capacity {c['session_limit']} sessions, explicit rebuild cohort {len(host['rebuild'])}.",
+            "Depth and completion are unknown. An offline probe does not establish store health. Unknown sends never replay.",
+            "Only this digest can be approved. Review the exact identifiers, limits and expiry below."]
+        if provider=='myket':lines.append("A missing public Myket control does not establish an end.")
+    view['text']='\n'.join(lines)
+    if x.get('route_gate'):
+        g=x['route_gate']
+        summary['route_gate']=g
+        lines.append(('کنترل مسیر با یک بازکردن از همین بودجه، ادامه فقط پس از تأیید صفحه و پاسخ. هدف نخست ' if view['locale']=='fa'
+                     else 'One charged check. Continue only after validated document and response. First target ')+g['first'])
+        if g['fallback']:
+            lines.append(('فقط پس از یک نتیجه مجهول، بررسی مستقل مجاز روی ' if view['locale']=='fa'
+                         else 'After a single unknown only, separate check on ')+g['fallback'])
+        view['text']='\n'.join(lines)
+    view['title']=lines[0]
+    return summary

@@ -1,5 +1,15 @@
 # Changelog · تغییرات
 
+## v1.11.2-rc.1 · Prerelease
+
+- Known regression in the legacy intake CLI. See the release notes before use.
+- Add a distinct evidence handoff for a trusted host, single-use dispatch claims, stable observations and receipt readback. Preserve the resident runtime and explicit offline fallback.
+- Connect adjudicated competition, store-specific quartiles, evidence tables and conditional product planning. Keep market size independent of competitive role.
+- Add a workflow-only plugin and structured preview CLI. Native installation and live marketplace continuation remain unverified.
+- Package as `1.11.2rc1` with engine `1.11.2` build `3HANDOFF`. [Scope and verification](docs/release-notes.md).
+
+انتقال شاهد میزبان، کنترل یک‌بارمصرف و پیش‌نمایش گردش کار اضافه شد. ارتباط رقابتی از قدرت تفکیک می‌شود. دریافت زندهٔ بازار در وضعیت توقف باقی است.
+
 ## v1.11.1-rc.1 · Prerelease
 
 Changes since the public v1.5.1 preview, grouped by what users can inspect.

@@ -32,3 +32,9 @@ The CLI retains its conservative `public_release_status` field for plan compatib
 شمار امتیاز، ردیف قابل مشاهده، متن کامل، رخداد تکراری و متن تحلیل‌شده را جدا بخوانید. آرشیو مشاهدات و دادهٔ تحلیل هر دو خصوصی‌اند. فقدان کنترل ادامه در وب مایکت می‌تواند پوشش را ناقص نگه دارد. برای ادامهٔ عملیات مرورگر، هویت و همان نشست باید احراز شوند. هیچ کلاینت اندروید یا مرورگر همراه بسته ارائه نمی‌شود.
 
 واژگان تخصصی برخی قواعد از جمله در حوزهٔ مالی شخصی دامنهٔ محدودی دارند. ارتباط پیشنهادی باید با متن کامل، نقش فاعل و شاهد مخالف بررسی شود. برچسب پیش‌انتشار GitHub تغییری در وضعیت پذیرش داخلی طرح ایجاد نمی‌کند. پرونده و مجوزها را بیرون مخزن نگه دارید.
+
+## Review handoff in 3HANDOFF
+
+A new reviewed campaign may select one explicit host evidence handoff or the existing resident runtime. A reservation alone grants no dispatch. A trusted host must durably consume the exact claim at the action boundary, enforce budgets and refuse unknown or restricted actions. Read [the host contract](../skill/ideayab/references/host-handoff.md). An agent-relayed observation attests what the operator saw. A browser or a plugin alone cannot establish route health, a complete corpus or independent market validation.
+
+برای اتصال میزبان به دفتر، شناسهٔ محصول، نقش، تب، نسخه، کنترل و قاب پیشین را بررسی کنید. پیش از عمل، مصرف مجوز باید پایدار ثبت شود. در قطع ارتباط، نتیجهٔ نامعلوم را قرنطینه کنید. بدون شاهد مستقل سلامت و مجوز معتبر، ادامه ندهید. گزارش آفلاین، ادعای ناشر، تجربهٔ کاربر و پیشنهاد تحلیلی را جدا نگه دارید.

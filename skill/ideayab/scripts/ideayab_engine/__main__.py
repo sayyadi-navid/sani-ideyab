@@ -27,9 +27,17 @@ from .open_mode import open_init, open_discover, open_collect, balanced_sample, 
 def load(path):
     p=Path(path)
     obj=strict_json(p.read_text(encoding='utf-8-sig'))
+    if isinstance(obj,dict) and obj.get('schema_version')=='market-projection-pending/1':
+        raise ValueError('stale workspace projection, inspect the durable checkpoint')
     if p.name in ('market-state.json','market-report.json') and (p.parent/'checkpoints').is_dir() and obj.get('schema_version')=='market-research-1.10-v1':
         from .durable_checkpoint import DurableCheckpointStore
-        current=DurableCheckpointStore(p.parent/'checkpoints').load()
+        store=DurableCheckpointStore(p.parent/'checkpoints')
+        # A registered workspace may read a verified head without rewriting it.
+        # Unindexed workspaces still require a full journal scan.
+        from . import verified_head
+        with store.lock():
+            anchor=verified_head.pin(store)
+            current=verified_head.restore(store,anchor) if anchor else store.load()
         if obj.get('state_sha256',obj.get('checkpoint_sha256'))!=current['state_sha256']:
             raise ValueError('stale workspace projection, inspect the durable checkpoint')
     return obj
@@ -88,6 +96,11 @@ def safe_error(exc):
           'noncanonical evidence order; use receipt order', 'intake object required',
           'explicit exact initial plan approval required', 'schema_version=5 required',
           'invalid stage selection', 'fresh exact explicit user choice required',
+          'independent route health attestation required after unknown outcome',
+          'route proof must address this interruption','stale or changed queue',
+          'prepare and pin a fresh market-review-queue before public review',
+          'no permitted visible tasks for this store and scope','stale role source',
+          'use a new output outside the case directory','invalid per-action guardrail',
           'outside configured root','unsafe or unsupported local output','symlink output denied',
           'legacy archive-only: fresh dispatch requires schema 5 and exact approval',
           'historical research is archive-only; use schema 5 for typed replay',
@@ -96,6 +109,11 @@ def safe_error(exc):
           'unsupported catalog envelope', 'unverified discovery endpoint',
           'stale host permit','stale workspace projection, inspect the durable checkpoint'}:
         return str(exc)
+    from .durable_checkpoint import RecoveryRequired, CheckpointCorruption
+    if isinstance(exc,RecoveryRequired):
+        return 'verified head unavailable; stop and audit the original chain before rebuilding'
+    if isinstance(exc,CheckpointCorruption):
+        return 'checkpoint verification failed; do not dispatch'
     if isinstance(exc,FileExistsError):
         return 'destination_exists'
     if isinstance(exc,OSError):
@@ -114,6 +132,36 @@ def main(argv=None):
     p.add_argument('--build-info',action='version',version=json.dumps(dict(product=__version__,build=BUILD)))
     p.add_argument('--version', action='version', version=__version__)
     sub = p.add_subparsers(dest='cmd', required=True)
+    claim=sub.add_parser('market-handoff-claim',help='Burn one existing handoff dispatch slot')
+    claim.add_argument('--workspace',required=True)
+    claim.add_argument('--preflight',required=True)
+    wf=sub.add_parser('sani-workflow',help='Private intake only')
+    wf.add_argument('input')
+    hd=sub.add_parser('handoff-diagnostic',help='W3C one-shot observation only')
+    hd.add_argument('operation',choices=['issue','commit','read'])
+    hd.add_argument('--workspace',required=True)
+    hd.add_argument('--input')
+    hp=sub.add_parser('host-capabilities',help='Local facts only, no dispatch or approval')
+    hp.add_argument('--browser')
+    ha=sub.add_parser('market-receipt',help='Read an existing attempt, never re-send')
+    ha.add_argument('--workspace',required=True)
+    ha.add_argument('--attempt',required=True)
+    ha.add_argument('--expect-checkpoint',required=True)
+    report = sub.add_parser('product-report',help='Read-only private planning on a fixed feasibility report')
+    report.add_argument('receipt')
+    report.add_argument('--expect-receipt',required=True)
+    report.add_argument('--intake',help='Also check this original schema-5 configuration')
+    route=report.add_mutually_exclusive_group(required=True)
+    route.add_argument('--plan',help='Bound editorial proposal, not a market verdict')
+    route.add_argument('--prepare',action='store_true',help='Export scoped private inputs for analysis')
+    report.add_argument('--output-dir',required=True)
+    report.add_argument('--history-receipt',help='Optional earlier native receipt of identical scope')
+    report.add_argument('--expect-history',help='Independently pinned earlier receipt SHA-256')
+    report.add_argument('--legacy-planning',action='store_true',help='Reproduce a historical editorial plan only')
+    report.add_argument('--pdf',action='store_true',help='Offline PDF via optional local PyMuPDF')
+    report.add_argument('--font-regular')
+    report.add_argument('--font-bold')
+    report.add_argument('--mascot')
     wizard = sub.add_parser('intake', help='Validate conversational inputs and route research without executing it')
     wizard.add_argument('input'); wizard.add_argument('--output')
     run = sub.add_parser('run')
@@ -234,11 +282,41 @@ def main(argv=None):
     mr.add_argument('config');mr.add_argument('--workspace',required=True);mr.add_argument('--public-access-confirmed',action='store_true');mr.add_argument('--choice',help='Exact checkpoint-bound user choice JSON');mr.add_argument('--approve-plan',help='Explicit initial schema 5 resource-plan SHA-256');mr.add_argument('--cancel',action='store_true',help='Cancel before next eligible request')
     mr.add_argument('--reassess-pages',metavar='STATE_SHA256',help='Rebuild application roles locally on a paused, verified checkpoint. No authorization or network.')
     mr.add_argument('--fixtures',help='Schema-5 synthetic offline URL-response map; no network fallback')
+    probe=sub.add_parser('market-review-probe',help='Retain local blank tabs offline. Does not prove store health.')
+    probe.add_argument('--browser',required=True)
+    probe.add_argument('--slots',type=int,required=True)
+    probe.add_argument('--transport-info',action='store_true',help='Include sanitized host identity for the conditional route gate')
+    probe.add_argument('--expect-queue',required=True)
+    drain=sub.add_parser('market-review-run',help='Resident serial host for a previously activated exact runtime plan')
+    drain.add_argument('config')
+    drain.add_argument('--browser',required=True)
+    drain.add_argument('--workspace',required=True)
+    drain.add_argument('--campaign-sha256',required=True)
+    drain.add_argument('--public-access-confirmed',action='store_true',required=True)
+    group=sub.add_parser('market-defer-group',help='Atomically defer the exact pending prefix without dispatch')
+    group.add_argument('config');group.add_argument('--workspace',required=True)
+    group.add_argument('--checkpoint',required=True);group.add_argument('--entries',required=True)
     df=sub.add_parser('market-defer-visible',help='Record loss of the next unreserved public tab or control, no dispatch')
     df.add_argument('config');df.add_argument('--workspace',required=True)
     df.add_argument('--checkpoint',required=True);df.add_argument('--listing',required=True)
     df.add_argument('--reason',required=True,choices=['tab_lost','control_changed','target_unavailable'])
+    for name,info in [('market-index','Verify the journal and enroll or rebuild a trusted external head'),
+                      ('market-materialize','Render a private report at a closed exact journal head')]:
+        op=sub.add_parser(name,help=info)
+        op.add_argument('--workspace',required=True)
+        op.add_argument('--expect-chain',required=True)
+        if name=='market-index':
+            op.add_argument('--dry-run',action='store_true',help='Validate only, never create an index or grant')
+    for verb in ('market-review-progress','market-review-close'):
+        cp=sub.add_parser(verb,help='Inspect current coverage or close an idle campaign with no new dispatch')
+        cp.add_argument('--workspace',required=True)
+        if verb=='market-review-close':
+            cp.add_argument('--checkpoint',required=True)
+            cp.add_argument('--campaign-sha256',required=True)
     mh=sub.add_parser('market-host-next',help='Reserve one authorized host call under existing research budget')
+    mh.add_argument('--expect-state', help='Exact current checkpoint from market-review-progress')
+    mh.add_argument('--expect-action', help='Exact next task from market-review-progress')
+    mh.add_argument('--campaign-sha256',help='Digest of the approved review campaign')
     mh.add_argument('config');mh.add_argument('--workspace',required=True);mh.add_argument('--public-access-confirmed',action='store_true')
     mc=sub.add_parser('market-host-commit',help='Commit actual host receipt into same checkpoint')
     mc.add_argument('--fixture-log',help='Separate private receipt from a pinned synthetic recorder')
@@ -255,10 +333,18 @@ def main(argv=None):
     mp=sub.add_parser('market-plan',help='Offline initial envelope proposal; no authorization or network');mp.add_argument('config');mp.add_argument('--output')
     me=sub.add_parser('market-estimate',help='Offline estimate from sealed checkpoint (legacy replay supported)');me.add_argument('state');me.add_argument('--output')
     mv=sub.add_parser('market-plan-verify',help='Recompute forecast against exact checkpoint');mv.add_argument('state');mv.add_argument('forecast');mv.add_argument('--output')
+    mq=sub.add_parser('market-review-queue',help='Offline inventory of all reviewed public listings. No dispatch.')
+    mq.add_argument('state');mq.add_argument('receipt');mq.add_argument('model')
+    mq.add_argument('--expect-model',required=True);mq.add_argument('--output',required=True)
     ms=sub.add_parser('market-stage-plan',help='Offline exact per-stage/provider tranche proposal (schema 5)')
     ms.add_argument('state');ms.add_argument('--stage',action='append',dest='stages');ms.add_argument('--provider',action='append',dest='providers')
     for limit in ('requests','seconds','records','wall-seconds','model-seconds','retry-reserve'):ms.add_argument('--'+limit,type=int)
     ms.add_argument('--follow-up',choices=['priority','fifo'],help='Recheck uncertain listings, reserving their first review conditionally. FIFO is an offline control only.')
+    ms.add_argument('--review-campaign',help='One-store scope, eligible IDs, actions, session capacity and absolute/elapsed cutoffs')
+    ms.add_argument('--review-queue',help='Private evidence-bound inventory for --stage reviews')
+    ms.add_argument('--expect-queue',help='Exact reviewed inventory digest')
+    ms.add_argument('--action-limits',help='JSON seconds, wall_seconds, records, bytes for a single action')
+    ms.add_argument('--route-health',help='Separate JSON attestation for a route after an unknown outcome')
     ms.add_argument('--resources',help='JSON source bytes, cards, rows, active and quarantine limits')
     ms.add_argument('--allocation',help='Exact stages/per_provider JSON allocations');ms.add_argument('--output',required=True)
     msv=sub.add_parser('market-stage-verify',help='Verify exact stage plan against its checkpoint; no contacts')
@@ -314,9 +400,34 @@ def main(argv=None):
         for field in ('output','output_dir','decision_dir','markdown','choice_output'):
             if getattr(args,field,None):
                 sio.checked(getattr(args,field))
+        if args.cmd=='market-handoff-claim':
+            from .handoff import claim
+            write_output(claim(args.workspace,load(args.preflight)))
+            return 0
+        if args.cmd=='sani-workflow':
+            from .workflow_intake import intake
+            write_output(intake(load(args.input)))
+            return 0
+        if args.cmd=='handoff-diagnostic':
+            from .handoff import diagnostic
+            write_output(diagnostic(args.workspace,args.operation,load(args.input) if args.input else None))
+            return 0
+        if args.cmd=='host-capabilities':
+            from .portable import inventory
+            write_output(inventory(args.browser));return 0
+        if args.cmd=='market-receipt':
+            from .portable import lookup
+            from .research110 import operator_state
+            s=operator_state(sio.checked(args.workspace))
+            if s['state_sha256']!=args.expect_checkpoint:raise ValueError('checkpoint changed')
+            write_output(lookup(s,args.attempt));return 0
         if args.cmd in {'run','retry','open-discover','open-collect','competitor-scan','competitor-semantic-review','research-discover','research-collect','monitor-run'}:
             from .execution import archive_only
             archive_only()
+        if args.cmd=='product-report':
+            from .product_report import run as compile_product_report
+            write_output(compile_product_report(args,load))
+            return 0
         if args.cmd=='decision-share':
             from .sharing import export_shared
             write_output(export_shared(args.directory,args.output_dir))
@@ -347,9 +458,59 @@ def main(argv=None):
             features=d['sections']['features']
             result=backlog_projection(features) if args.cmd=='backlog-export' else verify_backlog(features,load(args.backlog))
             write_output(result,args.output);return 0
+        if args.cmd in ('market-index','market-materialize'):
+            from . import research110 as engine, verified_head
+            from .durable_checkpoint import DurableCheckpointStore
+            root=sio.checked(args.workspace)
+            if args.cmd=='market-index':
+                with engine.workspace_lock(root):
+                    result=verified_head.enroll(DurableCheckpointStore(root/'checkpoints'),args.expect_chain,dry_run=args.dry_run)
+            else:
+                result=engine.materialize(root,args.expect_chain)
+            write_output(result)
+            return 0
+        if args.cmd in ('market-review-probe','market-review-run'):
+            from .review_supervisor import local_browser
+            import sys as _sys
+            if args.cmd=='market-review-run':
+                from .research110 import operator_state
+                from .review_runtime import policy
+                state=operator_state(sio.checked(args.workspace))
+                b=state['research110']['batches'][-1]
+                if not (policy(b) and not state['inflight'] and state['status']=='host_required'
+                        and b['approval']['plan_sha256']==args.campaign_sha256):
+                    raise ValueError('requires exact, active unreserved runtime plan')
+            with local_browser(args.browser) as host:
+                if args.cmd=='market-review-probe':
+                    from .review_transit import host_info
+                    result=host.probe(args.slots,args.expect_queue)
+                    if args.transport_info:
+                        from .models import fingerprint
+                        info=host_info(host.browser,host.identity)
+                        result.update(transport_host=info,transport_host_sha256=fingerprint(info))
+                else:
+                    def trace(event):
+                        print(json.dumps(event,ensure_ascii=False),file=_sys.stderr,flush=True)
+                    result=host.drain(load(args.config),sio.checked(args.workspace),confirmed=args.public_access_confirmed,
+                                      approval=args.campaign_sha256,trace=trace)
+            write_output(result)
+            return 0
+        if args.cmd=='market-defer-group':
+            from .research110 import defer_visible_group
+            write_output(defer_visible_group(load(args.config),sio.checked(args.workspace),args.checkpoint,load(args.entries)))
+            return 0
         if args.cmd=='market-defer-visible':
             from .research110 import defer_visible
             write_output(defer_visible(load(args.config),sio.checked(args.workspace),args.checkpoint,args.listing,args.reason))
+            return 0
+        if args.cmd in ('market-review-progress','market-review-close'):
+            from . import research110 as engine, review_campaign
+            root=sio.checked(args.workspace)
+            if args.cmd=='market-review-close':
+                result=engine.close_campaign(root,args.campaign_sha256,args.checkpoint)
+            else:
+                result=review_campaign.progress(engine.operator_state(root))
+            write_output(result)
             return 0
         if args.cmd in ('market-host-next','market-host-commit'):
             from .market_research import host_step
@@ -362,8 +523,16 @@ def main(argv=None):
             if inputs & {root/n for n in ('market-state.json','market-report.json','market-evidence.jsonl')}:raise ValueError('cannot overwrite research inputs')
             host_config=load(args.config)
             if host_config.get('schema_version')!=5:raise ValueError('legacy host route is archive-only; use a fresh schema-5 exact approved plan')
-            result=host_step(host_config,root,source_log=load(log) if log else None,response=load(args.response) if args.cmd=='market-host-commit' else None,confirmed=args.public_access_confirmed)
-            if args.cmd=='market-host-next':write_output(result);return 0
+            expected=None
+            if args.cmd=='market-host-next' and (args.expect_action or args.expect_state):
+                if not args.expect_action or not args.expect_state:
+                    raise ValueError('expected checkpoint and task must be supplied together')
+                expected=(args.expect_state,args.expect_action)
+            result=host_step(host_config,root,expected_action=expected,campaign_sha256=getattr(args,'campaign_sha256',None),source_log=load(log) if log else None,response=load(args.response) if args.cmd=='market-host-commit' else None,confirmed=args.public_access_confirmed)
+            if args.cmd=='market-host-next' or result.get('idempotent'):write_output(result);return 0
+            if result.get('schema_version')=='market-progress/1':
+                write_output(result)
+                return 2
             from .research_receipt import project
             from .sani_wizard import snapshot as wizard_snapshot
             write_output(outcome(result)|{'research_projection':project(result)}|{k:result[k] for k in ('status','stop_reason','used_requests','host_handoff')}|{'wizard':result.get('wizard'),**({'wizard_text':wizard_snapshot(result)['text']} if 'wizard_text' in result else {}),**({'workload_summary':{k:result['workload_plan'][k] for k in ('pdp_remaining_lower_bound','remaining_requests','remaining_engine_seconds','estimated_batches_by_operational_safety','feasible_inside_current_envelope')}} if 'workload_plan' in result else {})});return 2
@@ -401,16 +570,39 @@ def main(argv=None):
             from .research110 import recover
             result=recover(args.workspace,release_stale_lock=args.release_stale_lock,repair_pointer=args.repair_pointer)
             write_output(result,args.output);return 0
+        if args.cmd=='market-review-queue':
+            from . import research110 as engine, review_queue
+            dest=sio.checked(args.output)
+            if dest.exists() or dest.is_relative_to(Path(args.state).resolve().parent):
+                raise ValueError('use a new output outside the case directory')
+            result=review_queue.inventory(engine.verify(load(args.state)),load(args.receipt),
+                                          load(args.model),args.expect_model)
+            write_output(result,args.output);return 0
         if args.cmd in ('market-stage-plan','market-stage-verify'):
             from . import research110 as research, staged_budget
             inputs=[args.state,getattr(args,'plan',None),getattr(args,'allocation',None),getattr(args,'resources',None)]
+            inputs.extend(getattr(args,k,None) for k in ('review_queue','action_limits','route_health','review_campaign'))
             if args.output and Path(args.output).resolve() in {Path(x).resolve() for x in inputs if x}:raise ValueError('cannot overwrite stage-plan inputs')
+            if getattr(args,'review_queue',None) and (sio.checked(args.output).exists() or Path(args.output).resolve().is_relative_to(Path(args.state).resolve().parent)):
+                raise ValueError('use a new private plan outside the case')
             state=research.verify(load(args.state));entries=research.registry(state);tasks=research.pending(state)
             if args.cmd=='market-stage-verify':result=staged_budget.verify_proposal(state,entries,tasks,load(args.plan))
             else:
                 selection={k:getattr(args,k) for k in ('follow_up','stages','providers','requests','seconds','records','wall_seconds','model_seconds','retry_reserve') if getattr(args,k,None) is not None}
                 if args.resources:selection['resources']=load(args.resources)
                 if args.allocation:selection['allocation']=load(args.allocation)
+                if args.review_campaign and not args.review_queue:
+                    raise ValueError('campaign requires a bound review queue')
+                if args.review_queue or args.expect_queue:
+                    from .review_campaign import defaults
+                    if not args.providers or len(args.providers)!=1:
+                        raise ValueError('review plan requires exactly one named store')
+                    selection['review_campaign']=load(args.review_campaign) if args.review_campaign else defaults(args.providers[0])
+                    from .review_queue import select
+                    if not (args.review_queue and args.expect_queue):raise ValueError('queue and digest must be paired')
+                    selection.update(select(load(args.review_queue),args.expect_queue))
+                if args.action_limits:selection['action_limits']=load(args.action_limits)
+                if args.route_health:selection['route_health']=load(args.route_health)
                 result=staged_budget.proposal(state,entries,tasks,selection)
             write_output(result,args.output);return 0
         if args.cmd in ('market-plan','market-estimate','market-plan-verify'):
@@ -446,15 +638,28 @@ def main(argv=None):
                     raise ValueError('stale wizard receipt')
                 proposed=load(args.stage_plan)
                 sb.verify_proposal(state,engine.registry(state),engine.pending(state),proposed)
+                reviewed=proposed.get('selection',{}).get('review_set')
+                if reviewed:
+                    from .product_report import bind
+                    if bind(receipt)!=reviewed['binding']:raise ValueError('different reviewed receipt')
                 view['verified_tranche']=proposed
                 targets=(proposed.get('public_review_scope',{}).get('targets') or proposed.get('pdp_scope',{}).get('tranche_targets')
                          or proposed.get('follow_up',{}).get('targets',[]))
-                details=json.dumps(dict(targets=targets,limits=proposed['delta'],timing=proposed.get('active_time'),
+                extra={}
+                if proposed.get('public_review_scope'):
+                    x=proposed['public_review_scope']
+                    extra={k:x.get(k) for k in ('action_limits','eligible','model_sha256','queue_sha256','breadth_first','campaign','adaptive_forecast','scheduling')}
+                    extra['route_health']=proposed['selection'].get('route_health',{})
+                    extra['retry']=0
+                    if x.get('campaign',{}).get('runtime'):
+                        from .sani_wizard import campaign_preview
+                        extra['review_preview']=campaign_preview(view,proposed)
+                details=json.dumps(dict(**extra,targets=targets,limits=proposed['delta'],timing=proposed.get('active_time'),
                           plan_sha256=proposed['plan_sha256']),ensure_ascii=False,sort_keys=True)
                 view['text']+='\n'+('پیش‌نمایش بدون هزینه و اجرا • ' if args.locale=='fa' else 'Preview only, zero dispatch • ')+details
                 if args.confirm_plan:
                     dest=sio.checked(args.choice_output)
-                    if (args.confirm_plan!=proposed['plan_sha256'] or dest.is_relative_to(root)
+                    if (dest.exists() or args.confirm_plan!=proposed['plan_sha256'] or dest.is_relative_to(root)
                         or args.output and Path(args.output).resolve()==dest):
                         raise ValueError('exact reviewed digest and separate choice file required')
                     choice=dict(choice='continue',user_confirmed=True,checkpoint_sha256=sb.state_hash(state),
@@ -508,6 +713,9 @@ def main(argv=None):
                 result=staged_run(cfg,root,confirmed=args.public_access_confirmed,user_choice=load(choice) if choice else None,cancel_check=lambda:getattr(args,'cancel',False),approved_plan=getattr(args,'approve_plan',None),transport=fixture,clock=simulation,sleep=simulation.sleep,fixture=True)
             else:result=market_run(load(args.config),root,confirmed=args.public_access_confirmed,user_choice=load(choice) if choice else None,cancel_check=lambda:getattr(args,'cancel',False),approved_plan=getattr(args,'approve_plan',None))
             from .research_receipt import project
+            if result.get('schema_version')=='market-progress/1':
+                write_output(result)
+                return 2
             from .sani_wizard import snapshot as wizard_snapshot
             write_output(outcome(result)|{'research_projection':project(result)}|{k:result[k] for k in ('status','stop_reason','used_requests','stage_attempts','provider_attempts','blocked_providers','unavailable_providers','host_handoff')}|{'coverage':{k:v for k,v in result['coverage'].items() if k not in ('rows','raw_and_retained','identity')},'wizard':result.get('wizard'),**({'wizard_text':wizard_snapshot(result)['text']} if 'wizard_text' in result else {}),**({'workload_summary':{k:result['workload_plan'][k] for k in ('pdp_remaining_lower_bound','remaining_requests','remaining_engine_seconds','estimated_batches_by_operational_safety','feasible_inside_current_envelope')}} if 'workload_plan' in result else {})});return 2
         if args.cmd=='comprehensive':

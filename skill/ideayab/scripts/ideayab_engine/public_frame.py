@@ -33,7 +33,15 @@ def response(grant, observation, previous, started_at):
     require(digest(head)==checksum and head[-1]==grant['permit_sha256'] and
             head[0]==t['target_url'] and grant['max_tool_calls']==1, 'wrong observation or reservation')
     old=previous['public_window']
-    require(isinstance(observation,dict) and set(observation)=={'observation','snapshot'}
+    timing={}
+    if grant.get('campaign'):
+        from .review_campaign import timeline
+        c=grant['campaign']
+        require(c['started_at']==started_at,'wrong grant origin')
+        stamp=observation['dispatch_at']
+        timing['action_timing']=dict(timeline(c,stamp,head[11]),
+                                     host_ready_at=c['host_ready_at'],dispatch_at=stamp)
+    require(isinstance(observation,dict) and set(observation)==({'observation','snapshot','dispatch_at'} if timing else {'observation','snapshot'})
             and isinstance(observation['snapshot'],list) and len(observation['snapshot'])<=20000,
             'full attested snapshot required')
     rows=observation['snapshot']
@@ -47,7 +55,7 @@ def response(grant, observation, previous, started_at):
             status='ok',source_receipt=checksum,session=head[1],observed_url=head[0],
             frame=frame,document_status=None,action=t['page_action'],
             control=None if t['page_action']=='open' else t['visible_control'],
-            prior_cursor=t['prior_cursor'],synthetic=False,public=True,captured_at=head[11])
+            prior_cursor=t['prior_cursor'],synthetic=False,public=True,captured_at=head[11],**timing)
 
 
 def read(root,prev,rec):

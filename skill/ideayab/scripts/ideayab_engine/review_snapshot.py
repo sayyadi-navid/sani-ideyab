@@ -39,33 +39,45 @@ def _read(root,rec):
     dom=page.Sections(t['provider'],t['package'],raw)
     return list(page.occurrences(dict(root,pdp_capture=raw),dom))
 
-def _previous(root,prev,history):
-    """Audit earlier windows of this profile, including immutable v1 receipts."""
-    seen={};ids={};keys={};controls=set();clips=set()
-    prior=None
-    for rec in history:
-        if rec is not root and (not rec['task'].get('page_action') or
-                rec['task'].get('profile_attempt')!=root['attempt_id']):continue
-        require(rec['status']=='ok' and (rec is root or prior is not None and
-                rec['task']['prior_sha256']==fp(prior)), 'snapshot history gap')
-        window=rec['public_window']
-        trace=window.get('reconciliation')
-        if trace:
-            items=trace['occurrences']
-        else:
-            items=[_item(v,_scope(root)) for _,v in _read(root,rec)]
-        for i,a in enumerate(items):
-            if a['kind']=='excerpt':clips.add(a['key'])
-            if a['kind']!='full' or a.get('decision') in ('conflict','hold'):continue
-            ref=[rec['attempt_id'],i]
-            if a['id']:ids.setdefault(a['id'],(a['text'],ref))
-            seen.setdefault(a['text'],ref)
-            keys.setdefault(a['key'],ref)
-        controls.add(fp(window.get('control')))
-        prior=rec
-        if rec is prev:break
-    require(prior is prev,'wrong preceding snapshot')
-    return items,seen,ids,keys,controls,clips
+def advance(root, rec, prior):
+    """Fold exactly one receipt, preserving first occurrence and latest order.
+
+    The view holds references, never a second source of review text. A complete
+    audit builds this same view from the original immutable frames.
+    """
+    require(rec['status']=='ok' and ((rec is root and prior is None) or
+            (prior and prior['subject']==_scope(root) and rec['task']['profile_attempt']==root['attempt_id']
+             and rec['task']['prior_sha256']==prior['last'])), 'snapshot history gap')
+    prior = prior or {}
+    seen=dict(prior.get('seen',{})); ids=dict(prior.get('ids',{})); keys=dict(prior.get('keys',{}))
+    controls=set(prior.get('controls',())); clips=set(prior.get('clips',()))
+    window=rec['public_window']
+    trace=window.get('reconciliation')
+    items=trace['occurrences'] if trace else [_item(v,_scope(root)) for _,v in _read(root,rec)]
+    for i,a in enumerate(items):
+        if a['kind']=='excerpt':clips.add(a['key'])
+        if a['kind']!='full' or a.get('decision') in ('conflict','hold'):continue
+        ref=[rec['attempt_id'],i]
+        if a['id']:ids.setdefault(a['id'],[a['text'],ref])
+        seen.setdefault(a['text'],ref)
+        keys.setdefault(a['key'],ref)
+    controls.add(fp(window.get('control')))
+    return dict(subject=_scope(root),last=fp(rec),items=items,seen=seen,ids=ids,keys=keys,
+                controls=sorted(controls),clips=sorted(clips))
+
+
+def _previous(root,prev,history,index=None):
+    if index is None:
+        for rec in history:
+            if rec is not root and (not rec['task'].get('page_action') or
+                    rec['task'].get('profile_attempt')!=root['attempt_id']):continue
+            if rec['status']!='ok':continue
+            index=advance(root,rec,index)
+            if rec is prev:break
+    require(index and index['subject']==_scope(root) and index['last']==fp(prev),'wrong preceding snapshot')
+    return (index['items'],dict(index['seen']),dict(index['ids']),dict(index['keys']),
+            set(index['controls']),set(index['clips']))
+
 
 def _expansion(root,prev,t,found):
     i=t['visible_control']['index']
@@ -84,11 +96,13 @@ def _expansion(root,prev,t,found):
     require(len(candidates)==1,'ambiguous or foreign expansion')
     return i,candidates[0]
 
-def reconcile(root,prev,rec,w,found,stamp,history):
+def reconcile(root,prev,rec,w,found,stamp,history,*,_index=None):
     t=rec['task'];prior=prev['public_window'];op=t['page_action']
     require(w['state']!='section_missing' and op in ('open','more','expand'),'invalid visible section')
     if op=='open':
-        require(root is prev,'unexpected opener')
+        branch=t.get('renewal',{}).get('kind')=='rebuild'
+        require(root is prev or branch and rec['page_payload']['session']!=prev['page_payload']['session'],
+                'unexpected opener or recycled identity')
         if not prior['count']:
             from .public_walk import empty_origin
             require(empty_origin(prior,t['provider']) and t['visible_control']==prior['control'] and
@@ -98,7 +112,7 @@ def reconcile(root,prev,rec,w,found,stamp,history):
         require(prev is not root and prior.get('control') and prior['control']==t['visible_control']
                 and op==prior['state'] and t['session']==prev['page_payload']['session'],
                 'wrong visible action or session')
-    old,seen,ids,keys,controls,clips=_previous(root,prev,history)
+    old,seen,ids,keys,controls,clips=_previous(root,prev,history,_index)
     items=[_item(v,_scope(root)) for _,v in found]
     require(len(items)==w['count'] and len(items)<=20000,'invalid snapshot size')
     # Match a multiset, not a position. Matching and eligibility are separate.
@@ -138,6 +152,17 @@ def reconcile(root,prev,rec,w,found,stamp,history):
     departed=sorted(i for q in positions.values() for i in q)
     if expanded and expanded[0] in departed:departed.remove(expanded[0])
     gap=bool(prior.get('continuity_gap') or (op!='open' and departed))
+    if op=='open' and branch:
+        def exact(r):
+            x=r['page_payload']
+            return x['frame']['header'][8] if 'frame' in x else fp(_read(root,r))
+        before,after=exact(prev),fp(found) if 'dom' in rec['page_payload'] else exact(rec)
+        match=before==after and w['control']==prior['control'] and prior['state']==w['state']
+        gap=gap or not match
+        w['branch']=dict(parent_sha256=fp(prev),previous_session=prev['page_payload']['session'],
+                         prior_rows_sha256=before,rows_sha256=after,anchor_matches=match,
+                         renewal=t['renewal'],coverage_gap=gap)
+        if not match:w.update(state='rebuild_anchor_changed',control=None)
     # A fresh view can differ completely from the older PDP. Loss during
     # pagination stays a coverage gap. A counter alone is never an end.
     if op=='expand':
@@ -165,12 +190,19 @@ def deferrals(state):
     # Deferral closes only a listing's active, unreserved continuation.
     # It cannot create a request or rebind a tab.
     stops={}
+    if not any(e.get('event')==DEFER_EVENT for e in state.get('events',())):return stops
+    receipts={fp(r):r for r in state['receipts'] if r['task'].get('page_action')}
+    used=set()
     for e in state.get('events',()):
         if e.get('event')!=DEFER_EVENT:continue
-        last=next((r for r in reversed(state['receipts']) if r['task'].get('profile_attempt')==e['profile_attempt']),None)
+        last=receipts.get(e['prior_sha256'])
         require(last and last['status']=='ok' and e['listing_id']==last['task']['listing_id']
-                and e['prior_sha256']==fp(last) and e['session']==last['page_payload']['session']
-                and e['reason'] in STOP_REASONS and e['profile_attempt'] not in stops,
+                and last['task']['profile_attempt']==e['profile_attempt']
+                and e['session']==last['page_payload']['session'] and e['calls']==0
+                and e['reason'] in STOP_REASONS and e['prior_sha256'] not in used,
                 'invalid target deferral')
-        stops[e['profile_attempt']]=e
+        used.add(e['prior_sha256'])
+        successor=next((r for r in receipts.values() if r['task'].get('prior_sha256')==e['prior_sha256']
+                        and r['task'].get('renewal')==dict(kind='rebuild',proof=fp(e))),None)
+        if not successor:stops[e['profile_attempt']]=e
     return stops

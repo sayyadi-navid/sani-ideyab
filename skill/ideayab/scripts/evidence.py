@@ -178,7 +178,10 @@ def read_rows(p):
     for line in Path(p).read_text(encoding="utf-8-sig").splitlines():
         try:
             from ideayab_engine.review_contract import loads
-            rows.append(loads(line))
+            row=loads(line)
+            if isinstance(row,dict) and row.get('schema_version')=='market-projection-pending/1':
+                raise ValueError('stale workspace projection, inspect the durable checkpoint')
+            rows.append(row)
         except json.JSONDecodeError: rows.append(None)
     return rows
 

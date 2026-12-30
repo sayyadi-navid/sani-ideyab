@@ -184,7 +184,7 @@ def use(profile,scope):
     return qualify(scope,profile['description'],_captured_use(profile,scope))
 
 
-def observe(record,store,pkg,scope,*,current=True):
+def observe(record,store,pkg,scope,*,current=True,legacy=False):
     raw=record['pdp_capture']
     dom=page.Sections(store,pkg,raw)
     full=dom.description()
@@ -201,7 +201,10 @@ def observe(record,store,pkg,scope,*,current=True):
         note['description_body_sha256']=sha256(full.encode()).hexdigest()
     if full and record['pdp_validation'].get('usable'):
         origin=_captured_use({**parsed,'description':full},scope)
-        from .application_role import qualify
+        if legacy:
+            from .legacy_capture import qualify
+        else:
+            from .application_role import qualify
         note.update(qualify(scope,full,origin) if current else origin)
     found=list(page.occurrences(record,dom))
     from .public_walk import window
@@ -280,7 +283,9 @@ def review_totals(active,report):
 def gather(parent,extra=0):
     from .application_role import VERSION
     from .public_walk import ELIGIBLE
-    current=parent.get('application_policy')==VERSION
+    from .legacy_capture import VERSION as LEGACY
+    legacy=parent.get('application_policy')==LEGACY
+    current=legacy or parent.get('application_policy')==VERSION
     require(current or 'application_policy' not in parent,'unknown application policy')
     entries={e['listing_id']:e for e in parent['registry'] if not parent['selection'] or e['package'] in parent['selection']['packages']}
     details={}
@@ -295,11 +300,15 @@ def gather(parent,extra=0):
     from .public_walk import admissible
     for rec in parent['receipts']:
         room=rooms[rec['budget_authority']['batch_index']]
+        used=rec.get('resource_used',{})
+        if rec.get('status')=='interrupted_unknown' and 'visible_limit' in rec['timing_reservation']:
+            used=rec['timing_reservation']['visible_limit']['resources']
         for k in room:
-            room[k]=max(0,room[k]-rec.get('resource_used',{}).get(k,0))
+            room[k]=max(0,room[k]-used.get(k,0))
     roots={}
     chains={}
-    from .review_snapshot import deferrals
+    snapshots={}
+    from .review_snapshot import deferrals,advance
     stops=deferrals(parent)
     heads={}
     index={}
@@ -320,10 +329,16 @@ def gather(parent,extra=0):
                 note['pagination_failure']=dict(status=rec['status'],reason=rec.get('reason'),attempt_id=attempt)
                 issues.append(dict(listing_id=lid,attempt_id=attempt,reason=rec.get('reason') or rec['status']))
                 continue
-            w,found=admissible(root,prev,rec,parent['approved_plan']['frontier_scope'],history=chains[lid])
+            previous=snapshots.get(t['profile_attempt'])
+            w,found=admissible(root,prev,rec,parent['approved_plan']['frontier_scope'],
+                               history=chains[lid],_index=previous)
             chains[lid].append(rec)
             require(w==rec['public_window'],'public action receipt drift')
+            snapshots[t['profile_attempt']]=advance(root,rec,previous or advance(root,root,None))
             heads[lid]=rec
+            if w.get('branch'):note.setdefault('session_branches',[]).append(w['branch'])
+            if t.get('renewal',{}).get('kind')=='ui_recovery' and 'pagination_failure' in note:
+                note.setdefault('resolved_ui_errors',[]).append(note.pop('pagination_failure'))
             note['window']=w
             receipt_note=dict(note,body_sha256=w['dom_sha256'],receipt_sha256=digest(rec))
             view=dict(rec,pdp_validation=root['pdp_validation'],pdp_observed_url=rec['page_payload']['observed_url'])
@@ -337,7 +352,7 @@ def gather(parent,extra=0):
                 require(parent['scope']['dataset']=='synthetic','synthetic only outside approved wire')
             require(e['provider']==t['provider'] and e['package']==t['package'],'page authority drift')
             try:
-                note,found=observe(rec,t['provider'],t['package'],parent['approved_plan']['frontier_scope'],current=current)
+                note,found=observe(rec,t['provider'],t['package'],parent['approved_plan']['frontier_scope'],current=current,legacy=legacy)
             except (ValueError,AssertionError,RecursionError,la.Unresolved):
                 if rec.get('public_window'):raise
                 issues.append(dict(listing_id=lid,attempt_id=attempt,reason='unsupported_page_structure'))
@@ -411,6 +426,8 @@ def gather(parent,extra=0):
             available['active']-=1
             records[row['evidence_id']]=rec
             rows.append(row)
+    batches=parent['execution_audit']['authority']['batches']
+    evidence=((batches[-1]['approval'].get('plan') or {}).get('selection') or {}).get('review_set') if batches else None
     for lid,n in details.items():
         w=n.pop('window',{})
         stop=stops.get(chains[lid][0]['attempt_id'])
@@ -424,6 +441,13 @@ def gather(parent,extra=0):
         gap=None if w.get('displayed') is None else max(0,w['displayed']-n.get('current_visible',seen))
         eligible=bool((n['application'] in ELIGIBLE if current else w.get('eligible'))
                       and w and n['application_reason']!='shared_copy_not_independent')
+        if evidence:
+            from .review_queue import FOCUS
+            judgment=evidence['pages'].get(lid)
+            n['initial_review_scope']='eligible' if eligible else 'screening_only'
+            n['review_role']=judgment['role'] if judgment else None
+            n['review_model_sha256']=evidence['model_sha256']
+            eligible=bool(judgment and judgment['role'] in FOCUS)
         end=state=='explicit_end' and len(n['timeline'])>1 and n['timeline'][-1]['operator']=='more'
         complete=(end and gap in (None,0) and not n['held'] and not n['unexpanded']
                   and not n.get('continuity_gap') and not n.get('count_conflict') and not n.get('retained_unprocessed')

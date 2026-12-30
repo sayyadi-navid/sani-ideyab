@@ -1,4 +1,4 @@
-# Sani | IdeYab · Chat guide · v1.11.1-rc.1
+# Sani | IdeYab · Chat guide · v1.11.2-rc.1
 
 ## فارسی
 

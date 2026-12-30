@@ -3,9 +3,15 @@ name: ideayab
 description: Use Sani IdeYab to assess an idea, discover opportunities for an audience or review a previous study in Persian or English. Return a scoped plan or an evidence-linked decision draft with gaps and counterevidence.
 ---
 
-# Sani | IdeYab · v1.11.1-rc.1
+# Sani | IdeYab · v1.11.2-rc.1
 
 Start with [the workflow](references/workflow.md). See [setup](INSTALL.md) for CLI and project-local skill paths. In a chat without local tools, use [the chat instructions](references/chat.md). Live validation is ongoing. Treat this preview as an evaluation tool.
+
+## Preview first
+
+Use existing information. With a concrete idea select evaluate. For an open domain select discover. If the choice is unclear, ask which mode the user wants. Ask only for missing idea or domain, audience, market and platform. Group questions. The optional local command `ideayab sani-workflow INPUT.json` checks these fields without acquisition. Use [the handoff guide](references/host-handoff.md) for the separate host contract. Live Bazaar validation remains on HOLD.
+
+در ورودی کامل مستقیم پیش‌نمایش بده. برای کشف فرصت، ایدهٔ از پیش تعیین‌شده نخواه. در نبود اتصال معتبر، فرضیه‌ها را از مشاهده‌ها جدا نگه دار و دریافت زنده را گزارش نکن.
 
 ## Before work
 

@@ -200,26 +200,37 @@ def admit(s,rec,source,endpoint=None):
     return rows
 
 
+def _audit_visible(r,history,scope,index=None):
+    t=r['task']
+    from .public_walk import admissible
+    require(t['stage']=='review' and t['provider'] in ('bazaar','myket') and
+            not r.get('evidence_bindings') and not r.get('review_source'),'mixed page authority')
+    if r['status']=='ok':
+        root=history[t['profile_attempt']]
+        prior=next((x for x in reversed(history.values()) if x['status']=='ok' and x['task'].get('listing_id')==t['listing_id']
+              and (x is root or x['task'].get('profile_attempt')==t['profile_attempt'])),None)
+        require(prior and root['status']=='ok' and root['task']['stage'] in ('profile','exploration') and
+                admissible(root,prior,r,scope,history=history.values(),_index=index)[0]==r.get('public_window'),'visible cursor drift')
+    else:
+        require(not r.get('public_window'),'rejected visible page cannot advance')
+    if r.get('public_window',{}).get('reconciliation'):
+        require(r['received_records']==r['public_window']['count']
+                and r.get('public_slots',0)<=r['received_records'],'visible raw slot drift')
+
+
 def audit(receipts, scope, *, visible_scope=None):
     """Reconstruct committed bindings from the independently stored input and earlier PDP."""
-    history={}
+    from .review_snapshot import advance
+    history={}; indexes={}
     for r in receipts:
         t=r['task']
         if t.get('page_action'):
-            from .public_walk import admissible
-            require(t['stage']=='review' and t['provider'] in ('bazaar','myket') and
-                    not r.get('evidence_bindings') and not r.get('review_source'),'mixed page authority')
+            key=t['profile_attempt']
+            index=indexes.get(key)
+            _audit_visible(r,history,visible_scope or scope,index)
             if r['status']=='ok':
-                root=history[t['profile_attempt']]
-                prior=next((x for x in reversed(history.values()) if x['task'].get('listing_id')==t['listing_id']
-                      and (x is root or x['task'].get('profile_attempt')==t['profile_attempt'])),None)
-                require(prior and root['status']=='ok' and root['task']['stage'] in ('profile','exploration') and
-                        admissible(root,prior,r,visible_scope or scope,history=history.values())[0]==r.get('public_window'),'visible cursor drift')
-            else:
-                require(not r.get('public_window'),'rejected visible page cannot advance')
-            if r.get('public_window',{}).get('reconciliation'):
-                require(r['received_records']==r['public_window']['count']
-                        and r.get('public_slots',0)<=r['received_records'],'visible raw slot drift')
+                root=history[key]
+                indexes[key]=advance(root,r,index or advance(root,root,None))
         elif t['stage'] in STAGES:
             bindings=r.get('evidence_bindings',[])
             if t['stage']=='review':

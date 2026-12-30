@@ -67,7 +67,7 @@ def empty_origin(w,store):
             and not c.get('href'))
 
 
-def next_task(root,last,scope=None):
+def next_task(root,last,scope=None,*,archived=False,review_ticket=None,renewal=None):
     from .research110 import _task
     first=root['task']
     w=last.get('public_window')
@@ -77,8 +77,17 @@ def next_task(root,last,scope=None):
     if not w['count'] and not empty_origin(w,first['provider']):return None
     binding={}
     eligible=w['eligible']
-    if scope is not None:
-        from .application_role import qualify, VERSION
+    if review_ticket is not None:
+        # Only structural replay here. The authenticated batch verifies listing,
+        # profile, model, choice, previous cursor, exact task and route permit.
+        require(isinstance(review_ticket,str) and len(review_ticket)==64,'invalid review binding')
+        binding['review_ticket']=review_ticket
+        eligible=True
+    elif scope is not None:
+        if archived:
+            from .legacy_capture import qualify, VERSION
+        else:
+            from .application_role import qualify, VERSION
         profile=root['pdp_validation']['parsed_profile']
         projection=qualify(scope,profile['description'],{'application':w['application']})
         eligible=projection['application'] in ELIGIBLE
@@ -96,17 +105,34 @@ def next_task(root,last,scope=None):
             if 'frame' in payload:
                 from .public_frame import digest
                 binding['prior_item_sha256']=digest(payload['frame']['items'][i])
+    rebuild=False
+    if renewal:
+        require(review_ticket and last is not root and set(renewal)=={'kind','proof'} and
+                renewal['kind'] in ('rebuild','ui_recovery') and len(renewal['proof'])==64,
+                'invalid restart binding')
+        binding['renewal']=renewal
+        rebuild=renewal['kind']=='rebuild'
     return _task('review',first['provider'],purpose=page.PURPOSE,listing_id=first['listing_id'],**binding,
             package=first['package'],profile_task=first['id'],profile_attempt=root['attempt_id'],
             profile_receipt_sha256=fp(root),target_url=root['pdp_observed_url'],
             target_profile_version=root['pdp_validation']['parsed_profile'].get('version'),
-            page_action='open' if last is root else w['state'],page=w['pages']+int(last is not root and w['state']=='more'),
+            page_action='open' if last is root or rebuild else w['state'],page=w['pages']+int(not rebuild and last is not root and w['state']=='more'),
             visible_control=w['control'],description_sha256=w['description_sha256'],prior_sha256=fp(last),prior_cursor=w['cursor'],
-            session=(last.get('page_payload') or {}).get('session'),offset=w['count'],
+            session=None if rebuild else (last.get('page_payload') or {}).get('session'),offset=w['count'],
             window=w['window']+1,displayed=w['displayed'],observed_increment=w['last_added'])
 
 
-def scheduled(s):
+def scheduled(s,review_set=None,*,legacy=False,rules=None):
+    from . import review_campaign as campaign
+    runtime=review_set is None
+    from . import review_queue as rq
+    if review_set is None:
+        review_set=rq.current(s)
+        if s['research110']['batches'] and s['status'] in ('running','host_required'):
+            rules=campaign.config(s['research110']['batches'][-1])
+    recovery=(rules or {}).get('runtime')
+    unknown={r['task'].get('listing_id') for r in s['receipts']
+             if r['task'].get('page_action') and r['status']=='interrupted_unknown'}
     roots={}; latest={}; stops=snapshots.deferrals(s)
     for rec in s['receipts']:
         t=rec['task']
@@ -115,13 +141,39 @@ def scheduled(s):
         if t.get('page_action'):latest[t['profile_attempt']]=rec
     result=[]
     for lid,root in roots.items():
-        if root['attempt_id'] in stops:continue
+        if lid in unknown:continue
+        last=latest.get(root['attempt_id'],root)
+        if last.get('public_overflow') and 'visible_limit' in last.get('timing_reservation',{}):continue
         e=s['registry'].get(lid)
         if (not e or not e.get('profile') or e.get('identity_only') or e['profile_receipt_id']!=root['task']['id']
             or s.get('selection') and e['package'] not in s['selection']['packages']
             or e['provider'] in s['blocked_providers']+s['unavailable_providers']):continue
-        task=next_task(root,latest.get(root['attempt_id'],root),s['plan']['frontier_scope'])
+        proof=None
+        if review_set:
+            row=review_set['pages'].get(lid)
+            if not row or row['role'] not in rq.FOCUS or row['locator'][-1]!=root['task']['id']:continue
+            proof=rq.ticket(review_set,lid)
+        stop=stops.get(root['attempt_id'])
+        if stop or last['status']!='ok':
+            from .review_runtime import recover_task
+            task=recover_task(s,root,last,stop,recovery,proof) if proof else None
+        else:
+            task=next_task(root,last,s['plan']['frontier_scope'],review_ticket=proof)
         if task:result.append(task)
+    # Breadth before depth. Once a page is spent, another untouched listing
+    # outranks the active tab. Each tab is still strictly listing-bound.
+    if review_set:
+        ordered=sorted(result,key=lambda t:(t['window'],review_set['pages'][t['listing_id']]['role']!='direct',
+                                            t['package'],t['provider']))
+        if legacy:
+            return ordered
+        if runtime and s['research110']['batches']:
+            batch=s['research110']['batches'][-1]
+            if campaign.config(batch) and s['status'] in ('running','host_required'):
+                return campaign.frontier(s,ordered,batch)
+            if not campaign.config(batch):
+                return ordered
+        return campaign.interleave(ordered,review_set['pages'])
     return sorted(result,key=lambda t:(not bool(t.get('session')),t['window'],t['listing_id']))
 
 
@@ -148,25 +200,78 @@ def forecast(t):
 def proposal(s,candidates,sel):
     require(all(t.get('page_action') for t in candidates) and not any(sel.get(k) for k in ('allocation','model_seconds','retry_reserve')),
             'public review action needs a separate tranche, no retries or model work')
+    from . import review_queue as rq, review_limits
+    evidence=sel.get('review_set')
+    require(evidence or s['plan'].get('public_technical_target') or s['plan']['scope']['dataset']=='synthetic',
+            'prepare and pin a fresh market-review-queue before public review')
+    from . import review_campaign as campaign
+    mode = 'review_campaign' in sel
+    if s['plan']['scope']['dataset']=='real' and evidence:
+        require(mode and sel['review_campaign'].get('runtime'),
+                'new real reviewed plans require the continuous runtime preflight')
+    eligible_count=len(candidates)
+    if mode:
+        candidates=campaign.scope(sel,candidates)
     estimates=[forecast(t) for t in candidates]
     n=sel.get('requests',min(sb.MAXIMUM['requests'],sum(x['actions'] for x in estimates)))
     require(type(n) is int and 1<=n<=sb.MAXIMUM['requests'],'invalid visible action ceiling')
-    targets=candidates[:n]
+    targets=candidates if mode else candidates[:n]
     source=Counter(t['provider'] for t in targets)
-    if n>len(targets):
+    if mode:
+        source=Counter({sel['providers'][0]:n})
+    elif n>len(targets):
         extra=sb._allocate(n-len(targets),Counter(t['provider'] for t in targets))
         source.update(extra)
     rates={k:duration(s['receipts'],k) for k in source}
-    seconds=sel.get('seconds',min(sb.MAXIMUM['seconds'],max(15,sum(rates[k]['seconds']*v for k,v in source.items()))))
+    amount=sum(rates[k]['seconds']*v for k,v in source.items())
+    if mode:
+        costs=campaign.forecast(s['receipts'],targets,sel['providers'][0])
+        amount=ceil(1.2*(45+costs['estimated_active_action_seconds']))
+        if sel['review_campaign'].get('runtime'):
+            from .review_runtime import forecast as revised
+            costs=revised(costs,s['receipts'],targets,sel['review_campaign']['runtime'])
+            require(sel['review_campaign']['runtime']['projection_seconds']<
+                    min(sel.get('wall_seconds',amount*2),sel['review_campaign']['elapsed_seconds']),
+                    'no active time after report allowance')
+        require(n>=2 or any(t['page_action']!='open' or t['provider']=='myket' for t in targets),
+                'allow at least one continuation after opening')
+    seconds=sel.get('seconds',min(sb.MAXIMUM['seconds'],max(15,amount)))
     records=sel.get('records',min(sb.MAXIMUM['records'],max(100,n*max(20,s['plan']['records_per_product']))))
     delta=sb.validate_budget(dict(requests=n,seconds=seconds,wall_seconds=sel.get('wall_seconds',seconds*2),
         stages={'review':n},per_provider=dict(source),records=records,resources=sel.get('resources',{})))
     require(seconds>=s['research18']['policy']['min_timeout'],'insufficient wall/engine time')
+    health=rq.route_context(s,rates,sel)
+    caps=review_limits.policy(s,targets,rates,sel,delta)
+    if mode and n>1:
+        # A single interruption cannot reserve the whole parent in any dimension.
+        res=delta['resources']
+        caps=dict(caps,seconds=min(caps['seconds'],delta['seconds']//2),
+                  wall_seconds=min(caps['wall_seconds'],delta['wall_seconds']//2),
+                  records=min(caps['records'],min(delta['records'],res['raw_rows'],res['active'],res['quarantine'])//2),
+                  bytes=min(caps['bytes'],res['receive_bytes']//2,res['retain_bytes']//2))
+        require(min(caps.values())>0 and caps['seconds']>=s['research18']['policy']['min_timeout'],
+                'insufficient capacity for independent actions')
+    require(min(delta['resources'][k] for k in ('receive_bytes','retain_bytes','active','raw_rows','quarantine'))>0,
+            'visible resources exhausted')
     rule=dict(policy=POLICY,targets=[dict(listing_id=t['listing_id'],profile_receipt_sha256=t['profile_receipt_sha256'],
               first_task=t['id'],first_window=t['window'],url=t['target_url'],provider=t['provider']) for t in targets],
               approval='one public open or verified visible action per reservation, same subject and session only',
               unit='logical visible browser action; HTTP subresources not separately measured',retries=0,
               pricing=rates,forecast=estimates[:len(targets)],eligible=len(candidates),unknown_upper_bound=True)
+    rule.update(action_limits=caps,route_check_sha256=fp(health),route_check_basis='host_attestation_only',
+                model_sha256=evidence['model_sha256'] if evidence else None,
+                queue_sha256=sel.get('queue_sha256'),breadth_first=bool(evidence))
+    if mode:
+        rule.update(campaign=sel['review_campaign'],breadth_first=False,store_eligible=eligible_count,
+                    authorized_target_count=len(targets),
+                    scheduling='open_then_continue_round_robin',adaptive_forecast=costs,
+                    approval='one exact store and cohort, serial verified actions only, no replay or transfer')
+    if mode and sel['review_campaign'].get('runtime'):
+        rule.update(basket_sha256=fp(rule['targets']),depth='unknown',
+                    approval='supervised single-store turns, explicit renewals only, no unknown replay')
+    if mode and sel['review_campaign'].get('runtime',{}).get('transit'):
+        rule.update(route_gate=health,route_check_basis='conditional_charged_open',
+                    scheduling='check_then_continue_round_robin')
     out=dict(schema_version=sb.VERSION,kind='exact_stage_tranche',selection=sel,delta=delta,
              checkpoint_sha256=sb.state_hash(s),public_review_scope=rule,
              tasks_preview=targets[:30],task_set_sha256=fp(candidates),eligible_task_count=len(candidates),
@@ -177,18 +282,36 @@ def proposal(s,candidates,sel):
 
 def allowed(batch,t):
     rule=(batch['approval'].get('plan') or {}).get('public_review_scope') or {}
+    if 'campaign' in rule and (t.get('page_action') not in rule['campaign']['actions']
+        or rule['campaign']!=batch['approval']['plan']['selection']['review_campaign']):
+        return False
+    if t.get('renewal'):
+        from .review_runtime import policy
+        opts=policy(batch)
+        kind=t['renewal']['kind']
+        if not opts or not ((kind=='rebuild' and t['listing_id'] in opts['rebuild']) or
+                            (kind=='ui_recovery' and opts['ui_recovery'])):return False
+    source=((batch['approval'].get('plan') or {}).get('selection') or {}).get('review_set')
+    if source:
+        from .review_queue import ticket,FOCUS
+        lid=t['listing_id']
+        if lid not in source['pages'] or source['pages'][lid]['role'] not in FOCUS or (
+            t.get('review_ticket')!=ticket(source,lid) or source['pages'][lid]['locator'][-1]!=t.get('profile_task')):
+            return False
+    elif 'review_ticket' in t:return False
     return rule.get('policy')==POLICY and any(
         x['listing_id']==t['listing_id'] and x['profile_receipt_sha256']==t['profile_receipt_sha256']
         and x['url']==t['target_url'] and x['provider']==t['provider'] and
-        (t['window']>x['first_window'] or t['window']==x['first_window'] and t['id']==x['first_task'])
+        (t['window']>x['first_window'] or t['window']==x['first_window'] and
+         (t['id']==x['first_task'] or bool(t.get('renewal'))))
         for x in rule['targets'])
 
 
-def admissible(root,prev,rec,scope,*,history=None):
+def admissible(root,prev,rec,scope,*,history=None,_index=None):
     """Replay exact visible action. Return normalized state and the new rows only."""
     from .pdp_validity import validate
     t=rec['task']
-    require(t==next_task(root,prev,scope if 'application_proof' in t else None),'invalid previous cursor or reused action')
+    require(t==next_task(root,prev,scope if 'application_proof' in t else None,archived=True,review_ticket=t.get('review_ticket'),renewal=t.get('renewal')),'invalid previous cursor or reused action')
     x=rec['page_payload']
     fresh=rec.get('snapshot_policy')==snapshots.VERSION
     require(fresh or ('snapshot_policy' not in rec and rec.get('public_window',{}).get('schema')==POLICY
@@ -196,7 +319,7 @@ def admissible(root,prev,rec,scope,*,history=None):
     if fresh:require(history is not None,'snapshot history required')
     require(set(x)<={'task_id','checkpoint_sha256','permit_sha256','status','tool_calls','seconds','model_seconds',
                    'source_receipt','captured_at','public','session','observed_url','action','dom','frame','prior_cursor',
-                   'control','synthetic','document_status'} and
+                   'control','synthetic','document_status','action_timing'} and
             (('frame' in x and 'dom' not in x and x['document_status'] is None) or
              ('dom' in x and 'frame' not in x and x['document_status']==200)) and x['public'] is True and x['synthetic'] is (scope['dataset']=='synthetic')
             and x['status']=='ok' and x['tool_calls']==1 and x['seconds']==rec['seconds'] and not x.get('model_seconds',0)
@@ -216,7 +339,7 @@ def admissible(root,prev,rec,scope,*,history=None):
         profile=root['pdp_validation']['parsed_profile']
         w=make_window(profile,profile['description'],root['public_window']['application'],found,nav,mutable=fresh)
         if fresh:
-            return snapshots.reconcile(root,prev,rec,w,found,x['source_receipt'],history)
+            return snapshots.reconcile(root,prev,rec,w,found,x['source_receipt'],history,_index=_index)
         return _replay_v1(root,prev,rec,w,found,x['source_receipt'])
     require('frame' not in prev.get('page_payload',{}),'interleaved public representations')
     dom=x['dom']
@@ -241,7 +364,7 @@ def admissible(root,prev,rec,scope,*,history=None):
         if not x['synthetic']:
             require(x['source_receipt']==fp([x['session'],x['permit_sha256'],x['captured_at'],dom]),
                     'rendered DOM not bound to host action')
-        return snapshots.reconcile(root,prev,rec,w,found,stamp,history)
+        return snapshots.reconcile(root,prev,rec,w,found,stamp,history,_index=_index)
     return _replay_v1(root,prev,rec,w,found,stamp)
 
 
@@ -305,7 +428,7 @@ def _replay_v1(root,prev,rec,w,found,stamp):
     return w,found[len(old):]
 
 
-def ingest(s,record,response,checkpoint):
+def ingest(s,record,response,checkpoint,*,_index=None):
     """Do not admit raw host rows, opinions, forged cursors or foreign pages."""
     if record['status']!='ok':return
     record.update(page_payload=response,host_checkpoint=checkpoint,snapshot_policy=snapshots.VERSION)
@@ -313,7 +436,7 @@ def ingest(s,record,response,checkpoint):
     try:
         root=next(r for r in s['receipts'] if r['attempt_id']==t['profile_attempt'])
         prev=next(r for r in reversed(s['receipts']) if r['task'].get('listing_id')==t['listing_id'] and fp(r)==t['prior_sha256'])
-        w,found=admissible(root,prev,record,s['plan']['frontier_scope'],history=s['receipts'])
+        w,found=admissible(root,prev,record,s['plan']['frontier_scope'],history=s['receipts'],_index=_index)
         record['public_window']=w
         record['received_records']=len(found)
     except (ValueError,TypeError,KeyError,AssertionError,RecursionError,IndexError,StopIteration):

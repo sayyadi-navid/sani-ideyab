@@ -1,27 +1,28 @@
-# Sani | IdeYab v1.11.1-rc.1
+# Sani | IdeYab v1.11.2-rc.1
 
-**Evaluation prerelease. Live validation is ongoing.**
+**Evaluation prerelease. Live Bazaar acquisition is on HOLD.**
 
-Plan scoped research in English or Persian, track every discovered store listing through full-page review, and inspect how public observations support a product decision. The queue preserves late discoveries. Changing review lists retain their history and repeated text is separated from new observations. The operator can pause, review remaining work and approve a new budget.
+**Known CLI regression.** The legacy `ideayab intake` subcommand raises `UnboundLocalError`. The existing `tests/smoke.py` check fails at that step. For a structured preview use `sani-workflow` with the new evaluate or discover examples. For an offline proposal use `market-plan` with the config example. These commands cover different tasks. Do not assume the legacy interface works.
 
-Start with the source ZIP for the complete guides and offline smoke check, the standalone skill ZIP for compatible agents, or the wheel for a local Python 3.10+ CLI. Verify the SHA-256 list before installation. Install `ideayab-engine==1.11.1rc1` in a fresh environment. The CLI reports engine `1.11.1` and build `1rc1`.
+### What's included
 
-**Public ZIP test scope.** The offline check exercises only CLI intake, the text wizard and planning. The host-specific tools for continuing browser sessions are omitted. Deep Bazaar review pagination and text expansion require a separate compatible bridge to a trusted, persistent tab and an approved budget. A standard browser alone has not been verified for this workflow. Without the bridge, show partial coverage and the work still pending.
+- English and Persian guides, source, standalone skill, a Python 3.10+ wheel and an optional workflow plugin ZIP. Distribution `1.11.2rc1`, product `1.11.2`, build `3HANDOFF`.
+- A trusted host can hand off two stable observations to a local ledger under a time-limited, single-use claim. The host must enforce identity, tab continuity, byte and time limits, access stops and durable consumption. No automatic transfer between hosts. Quarantine unknown actions without replay.
+- Role-aware product comparisons, store-specific reach summaries and evidence-linked decision drafts. Preserve uncertainty and counterevidence. Myket is limited to the public web surface. Missing controls cannot establish completion.
+- The plugin ZIP provides conversational intake and preview only. It supplies no live connection, browser or engine. Native installation and use on personal ChatGPT web and mobile, Codex Desktop and Claude are unverified.
 
-The goal is full descriptions and every permitted public review page for eligible products. A queued identifier still requires review. A compatible trusted browser is needed for visible continuation. Myket is restricted to public web access. Report missing pages and unresolved controls as partial. Domain-specific rules, host interfaces and market accuracy require separate evaluation. Do not bypass restrictions or rely on these outputs as authorization to build.
+### What was checked
 
-[English guide](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.1-rc.1/docs/quickstart.md) · [راهنمای فارسی](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.1-rc.1/docs/quickstart.fa.md)
+The public wheel passed eight additional offline preview checks. The legacy smoke check remains failed as described above. The candidate passed 82 targeted, 12 diagnostic and 14 additional checks. Historical replay matched 19 successful observations. Those observations are historical. The full 681-test suite was not rerun. A human-readable public W3C control was expanded once in managed Chrome with agent-relayed observations on an intermediate build. The final build reread the receipt. This demonstrates a limited handoff only. There was no new store run or independent proof of store health.
 
-**این نسخه برای ارزیابی است. اعتبارسنجی زنده ادامه دارد.**
+The public package uses the same Python engine sources. Distribution metadata, public brand documentation, installation instructions, tests and packaging differ. The public wheel has its own digest. Private cases, observations, benchmark data, third-party fonts and environment settings are excluded. Verify the SHA-256 list and install in a fresh environment. Keep private workspaces separate.
 
-نسخهٔ قابل نصب پایتون `1.11.1rc1` است. نسخهٔ موتور در CLI همچنان `1.11.1` و شناسهٔ ساخت آن `1rc1` است.
+[English quickstart](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2-rc.1/docs/quickstart.md) · [شروع سریع فارسی](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2-rc.1/docs/quickstart.fa.md)
 
-**دامنهٔ آزمون ZIP عمومی** فقط دریافت ورودی، ویزارد متنی و برنامه‌ریزی آفلاین از CLI بررسی شده‌اند. ابزارهای اختصاصی میزبان برای ادامهٔ نشست مرورگر در بسته نیستند. دریافت صفحه‌های بعدی نظرهای بازار و بازکردن متن‌های بریده به یک رابط واسط جداگانه و سازگار، همان تب معتبر و بودجهٔ تأییدشده نیاز دارد. کارکرد این مسیر با مرورگر عادی به‌تنهایی احراز نشده است. در نبود واسط، پوشش ناقص و کار باقی‌مانده را گزارش کنید.
+### راهنمای تصمیم
 
-سانی کار بررسی محصول را مرحله‌بندی می‌کند، شناسه‌های کشف‌شده را تا بررسی صفحه دنبال می‌کند و سابقهٔ تغییر فهرست نظرها را نگه می‌دارد. تکرار متن از مشاهدهٔ تازه جدا می‌شود. در هر توقف، بخش باقی‌مانده و بودجهٔ جدید را بررسی کنید.
+این نسخه برای ارزیابی است. فرمان قدیمی `ideayab intake` خطای `UnboundLocalError` دارد و آزمون عمومی قبلی در همین گام شکست می‌خورد. با نمونه‌های جدید، `sani-workflow` برای پیش‌نمایش و `market-plan` برای ساخت طرح آفلاین قابل بررسی هستند. افزونه فقط ورودی و پیش‌نمایش را پوشش می‌دهد. نصب واقعی روی وب و موبایل شخصی، Codex Desktop و Claude تأیید نشده است.
 
-برای راهنمای کامل و آزمون آفلاین از آرشیو سورس، برای عامل سازگار از ZIP مهارت و برای ترمینال از Wheel پایتون ۳٫۱۰ به بالا استفاده کنید. هش‌ها را بررسی و محیط تازه‌ای انتخاب کنید.
+هشت بررسی پیش‌نمایش روی Wheel عمومی موفق بود و آزمون قدیمی همچنان شکست می‌خورد. ۸۲ آزمون هدفمند، ۱۲ کنترل تشخیصی و ۱۴ آزمون تازهٔ نامزد موفق بودند. ۱۹ مشاهدهٔ تاریخی بازتولید شد. مجموعهٔ کامل ۶۸۱ آزمونی دوباره اجرا نشد. کلیک عمومی W3C در Chrome مدیریت‌شده با واسطهٔ عامل روی ساخت میانی انجام شد. ساخت نهایی همان رسید را خواند. سلامت مسیر بازار اثبات نشده و دریافت زنده در وضعیت HOLD است. نبود کنترل ادامه در وب عمومی مایکت پایان مستند نیست. در محدودیت، چالش یا نتیجهٔ مجهول توقف کنید. نتیجهٔ مجهول را تکرار نکنید.
 
-هدف، خواندن شرح کامل همهٔ صفحه‌ها و تمام متن نظرهای عمومی مجاز محصول واجد شرایط است. شناسهٔ در صف هنوز بررسی نشده است. ادامهٔ قابل‌مشاهده به مرورگر مورد اعتماد نیاز دارد. مایکت به وب عمومی محدود است. نبود صفحه یا کنترل ادامه می‌تواند نتیجه را ناقص نگه دارد. قواعد تخصصی، رابط بومی میزبان‌ها و دقت بازار به بررسی جداگانه نیاز دارند. محدودیت منابع را دور نزنید.
-
-[MIT for code and documentation](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.1-rc.1/LICENSE) · [Brand image notice | اطلاعیهٔ تصاویر برند](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.1-rc.1/NOTICE)
+[MIT for software and documentation](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2-rc.1/LICENSE) · [Brand rights](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2-rc.1/NOTICE)

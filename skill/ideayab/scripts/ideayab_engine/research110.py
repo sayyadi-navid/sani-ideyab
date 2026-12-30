@@ -5,7 +5,7 @@ frontier and durable transactions. It is not a market census or an autonomous
 semantic evaluator. Native transport still requires explicit exact approval.
 """
 from .review_contract import loads as strict_json
-from . import secure_io as sio, resource_meter as meter
+from . import secure_io as sio, resource_meter as meter, verified_head as vh
 from collections import Counter
 from contextlib import contextmanager
 from copy import deepcopy
@@ -23,6 +23,7 @@ from .models import Job, fingerprint
 from .transport import Result
 from .workflow import atomic_text, emit
 from . import research_receipt as rr
+from . import review_campaign as campaign, review_runtime as runtime
 from . import retry_authority as ra
 from . import evidence_authority as ea, execution, host_catalog, refresh, follow_up, native_identity, review_admission
 
@@ -184,12 +185,20 @@ def _authority(s):
             require(b == p['budget'] and authorization.get('plan_sha256') == p['approval_sha256'], 'initial batch inflation')
         else:
             proposed = authorization.get('plan', {})
+            if campaign.config(batch):
+                scope=proposed['public_review_scope']
+                require(authorization['plan_sha256']==proposed['plan_sha256'] and
+                        scope['campaign']==campaign.config(batch) and not b['retry_reserve'] and
+                        authorization['choice']=='continue','campaign authorization drift')
             require(proposed.get('plan_sha256') == fingerprint({k: v for k, v in proposed.items() if k != 'plan_sha256'}) and
                     proposed.get('delta') == authorization.get('delta') == b and
                     proposed.get('checkpoint_sha256') == authorization.get('checkpoint_sha256'), 'batch delta/plan authority drift')
         if authorization.get('plan',{}).get('follow_up') or i:
             stop = a['batches'][i+1]['start_receipt'] if i+1<len(a['batches']) else len(s['receipts'])
             follow_up.verify_batch(s,batch,stop)
+            if (runtime.policy(batch) or {}).get('transit'):
+                from .review_transit import audit
+                audit(s,batch,stop)
         # Retry credits remain separate and exact-attempt bound.
         for k in ('requests', 'seconds', 'records', 'wall_seconds', 'model_seconds', 'retry_reserve'):
             totals[k] += b[k]
@@ -337,6 +346,8 @@ def pending(s):
 def _can(s, t, *, delay=0):
     if not s['research110']['batches'] or s.get('inflight'): return False
     rem = sb.remaining(s); batch = s['research110']['batches'][-1]
+    if campaign.config(batch) and not campaign.ready(s,t,rem,now()):
+        return False
     if t.get('page_action'):
         from .public_walk import allowed
         if not allowed(batch,t):return False
@@ -684,7 +695,8 @@ def choose(s, decision):
     require(not s.get('inflight'), 'outstanding reservation must be reconciled before changing authority')
     name = decision.get('choice')
     option=next((v for v in offer(s)['options'] if v['choice']==name),None)
-    require(option and (option['enabled'] or name=='continue' and option.get('custom_stage_selection_available')), 'disabled action: '+str((option or {}).get('reason')))
+    reviewed=(decision.get('plan') or {}).get('selection',{}).get('review_set')
+    require(option and (option['enabled'] or name=='continue' and (option.get('custom_stage_selection_available') or reviewed)), 'disabled action: '+str((option or {}).get('reason')))
     if name == 'continue':
         proposed = decision.get('plan')
         sb.verify_proposal(s, registry(s), pending(s), proposed)
@@ -735,13 +747,82 @@ def workspace_lock(root):
         sio.remove(lock,folder=True)
 
 
+def operator_state(workspace):
+    """Read the sealed head for an existing host grant. Never grants access."""
+    from .durable_checkpoint import DurableCheckpointStore
+    root = sio.checked(workspace)
+    with workspace_lock(root):
+        store = DurableCheckpointStore(root/'checkpoints')
+        state = vh.open_state(store)
+        return dict(state,state_sha256=store._cache['report']['state']['state_sha256'])
+
+
+def progress(s, checkpoint, inner):
+    """Bounded progress only. No evidence rows, PRD, approval or synthesized totals."""
+    last = s.get('inflight') or (s['receipts'][-1] if s['receipts'] else {})
+    w = last.get('public_window') or {}
+    task = last.get('task',{})
+    profiles = {r['task'].get('listing_id') for r in s['receipts']
+                if r['task']['stage'] in ('profile','exploration','host_profile')}
+    attempted = len(set(s['registry']).intersection(profiles))
+    return dict(schema_version='market-progress/1',research_id=s['research_id'],
+                latest_checkpoint=checkpoint,checkpoint_sha256=inner,
+                status=s['status'],stop_reason=s['stop_reason'],output_current=False,
+                report_current=False,analysis_authorized=False,automatic_replay_allowed=False,
+                reservation_open=bool(s.get('inflight')),used_requests=len(s['receipts'])+int(bool(s.get('inflight'))),
+                committed_receipts=len(s['receipts']),resource_balance=sb.remaining(s),
+                blocked_providers=s['blocked_providers'],unavailable_providers=s['unavailable_providers'],
+                task_id=task.get('id'),listing=task.get('listing_id'),last_status=last.get('status'),
+                listing_count=len(s['registry']),window={k:w.get(k) for k in
+                   ('state','count','pages','last_added','continuity_gap','displayed')},
+                unattempted_listings=len(s['registry'])-attempted,
+                charged_public_slots=last.get('public_slots'),reason=last.get('reason'))
+
+
+def materialize(workspace, expected):
+    """Offline, explicit, checkpoint-pinned report. Never settle an open attempt."""
+    from .durable_checkpoint import DurableCheckpointStore
+    root = sio.checked(workspace)
+    with workspace_lock(root):
+        store = DurableCheckpointStore(root/'checkpoints')
+        s = vh.open_state(store)
+        current = store._cache['report']['receipt']
+        require(current['chain_sha256']==expected and not s.get('inflight'),
+                'expected a closed exact generation')
+        result = report(s,root,store=store,checkpoint=current)
+        emit(root/'market-state.json',seal(s))
+        return dict(schema_version='market-materialization/1',latest_checkpoint=current,
+                    status=s['status'],receipt_sha256=result['receipt_sha256'],
+                    checkpoint_sha256=result['checkpoint_sha256'],report_current=True,
+                    automatic_replay_allowed=False,used_requests=result['used_requests'])
+
+
+def _mark_progress(root, state, receipt):
+    info = progress(state,receipt,state['state_sha256'])
+    # Named mirrors are replaceable views. The exact historic state lives in
+    # the journal and prior artifacts stay in their immutable bundles.
+    stale = dict(schema_version='market-projection-pending/1',report_current=False,
+                 generation=receipt['generation'],chain_sha256=receipt['chain_sha256'])
+    emit(root/'market-state.json',stale)
+    emit(root/'market-report.json',stale)
+    # Reject stale analysis by name even in line-oriented consumers. The
+    # historical files are retained in their immutable, bound bundles.
+    for name in ('pdp-queue.json','public-reviews.jsonl','market-evidence.jsonl'):
+        if (root/name).exists():
+            atomic_text(root/name,json.dumps(stale)+'\n')
+    emit(root/'market-progress.json',info)
+    return info
+
+
 def _save(store, root, s, reason):
     storage_start=time.monotonic()
     s['updated_at'] = now(); _authority(s)
     checkpoint = seal(s)
     receipt = store.commit(checkpoint, reason)
     # The mirror is a user projection only. A crash always loads the durable head.
-    if reason in ('start_or_resume','tranche_boundary','host_reserved','host_committed','scope_audit_committed','visible_target_deferred'):
+    if reason in ('host_reserved','host_committed','visible_reservation_released'):
+        store.progress = _mark_progress(root,checkpoint,receipt)
+    elif reason in ('start_or_resume','tranche_boundary','scope_audit_committed','visible_target_deferred'):
         emit(root/'market-state.json', checkpoint)
     store.storage_seconds=getattr(store,'storage_seconds',0.0)+max(0,time.monotonic()-storage_start)
     return receipt
@@ -803,7 +884,7 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
     with workspace_lock(root):
         store = DurableCheckpointStore(root/'checkpoints')
         existing=any((root/x).exists() for x in ('market-state.json','checkpoints/current.json','checkpoints/first.json')) or (store.generations_path.exists() and bool(store._names()))
-        s = verify(store.load()) if existing else start(cfg)
+        s = vh.open_state(store) if existing else start(cfg)
         require(s['config_sha256'] == fingerprint(cfg), 'configuration drift; use exact stage choice or new workspace')
         require(s['plan'].get('evidence_authority_version') == ea.VERSION, 'prior execution contract is archive-only; start a fresh separately approved plan')
         if confirmed:
@@ -825,7 +906,7 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
             if store.artifact_current_path.exists():
                 bundle=store.verify_artifacts(require_current=False)
                 if bundle['current_state_matches']:
-                    result=strict_json((store.artifacts_path/bundle['bundle_id']/'market-report.json').read_text(encoding='utf-8'))
+                    result=strict_json(store.artifact_bytes(bundle,'market-report.json').decode('utf-8'))
                     require(result['checkpoint_sha256']==sb.state_hash(s) and result.get('receipt_sha256')==fingerprint({k:v for k,v in result.items() if k!='receipt_sha256'}), 'stale preview')
                     ea.validate_receipt(result,result['coverage']['rows'])
                     return result
@@ -953,8 +1034,16 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
                         if native and t.get('adapter')=='appstore':
                             from .discovery import request_public_json
                             r=request_public_json(url)
+                        elif native and t['provider'] in ('bazaar','myket'):
+                            from .portable import PublicHTTP
+                            r=PublicHTTP().open(rec,url,ctype,payload)
                         else:r = transport(url, ctype, **({'payload': payload} if payload else {}), timeout=rec['timeout_seconds'])
                 except (OSError, TimeoutError): r = Result('unavailable', retryable=True, reason='transport_error')
+                if native and t['provider'] in ('bazaar','myket'):
+                    from .portable import quarantine
+                    r=quarantine(r)
+                    if r.reason=='unknown_send_quarantined':
+                        s['status']='awaiting_user';s['stop_reason']=r.reason
                 update_time(); observed = now()
                 rec.update(status=r.status, http_status=r.http_status, reason=r.reason,
                            seconds=max(0, clock()-at), finished_at=observed,
@@ -1002,6 +1091,8 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
         if confirmed and (not user_choice or s['status'] in ('awaiting_user','host_required')):
             update_time()
         checkpoint = _save(store, root, s, 'tranche_boundary')
+        if s['status']=='host_required' and (runtime.policy(s['research110']['batches'][-1]) or {}).get('transit'):
+            return _mark_progress(root,seal(s),checkpoint)
         render_start=time.monotonic()
         result=report(s, root, store=store, checkpoint=checkpoint)
         elapsed=max(0,time.monotonic()-wall_start)
@@ -1030,7 +1121,7 @@ def reassess(cfg,workspace,state_sha256):
                 and s['plan'].get('page_contract') and applies(s['plan']['frontier_scope']),
                 'exact paused native checkpoint, configuration and applicable workflow required')
         bundle=store.verify_artifacts(require_current=True)
-        prior=strict_json((store.artifacts_path/bundle['bundle_id']/'market-report.json').read_text(encoding='utf-8'))
+        prior=strict_json(store.artifact_bytes(bundle,'market-report.json').decode('utf-8'))
         require(prior['checkpoint_sha256']==state_sha256 and prior['receipts']==s['receipts']
                 and prior['receipt_sha256']==fingerprint({k:v for k,v in prior.items() if k!='receipt_sha256'}),
                 'prior projection does not match state')
@@ -1099,6 +1190,10 @@ def report(s, root=None, *, store=None, checkpoint=None):
             artifacts['pdp-queue.json']=json.dumps(result['native_page_analysis']['worklist'],ensure_ascii=False,indent=2)+'\n'
         if store: store.commit_artifacts(artifacts, reason='research_report', expected_state_sha256=fingerprint(seal(s)))
         for name, value in artifacts.items(): atomic_text(root/name, value)
+        if store and checkpoint:
+            info=progress(s,checkpoint,result['checkpoint_sha256'])
+            emit(root/'market-progress.json',dict(info,output_current=True,report_current=True,
+                                                 receipt_sha256=result['receipt_sha256']))
     return result
 
 
@@ -1181,33 +1276,117 @@ def recover(workspace, *, release_stale_lock=False, repair_pointer=False):
     return result
 
 
-def defer_visible(cfg,workspace,checkpoint_sha256,listing_id,reason):
-    """Explicit offline loss of a tab/control. Never settles an open reservation."""
+def close_campaign(workspace,digest,checkpoint,*,automatic=False):
+    # No refund and no new authority. Also the escape hatch on elapsed expiry.
     from .durable_checkpoint import DurableCheckpointStore
-    from .review_snapshot import STOP_REASONS,DEFER_EVENT
     root=sio.checked(workspace)
     with workspace_lock(root):
         store=DurableCheckpointStore(root/'checkpoints')
-        s=verify(store.load())
+        state=vh.open_state(store)
+        b=state['research110']['batches'][-1]
+        require(campaign.config(b) and b['approval']['plan_sha256']==digest and
+                state['status']=='host_required' and not state.get('inflight') and
+                sb.state_hash(state)==checkpoint,'idle active campaign and exact checkpoint required')
+        state['status']='awaiting_user'
+        if automatic:
+            require(not any(host_action(t) and _can(state,t) for t in pending(state)), 'action remains affordable')
+        state['stop_reason']='elapsed_deadline' if campaign.seconds_left(b,now())<=0 else (
+            'no_affordable_authorized_turn' if automatic else 'owner_stopped')
+        state['events'].append(dict(event='campaign_closed',plan_sha256=digest,at=now(),calls=0))
+        head=_save(store,root,state,'campaign_closed')
+        emit(root/'market-state.json',seal(state))
+        result=report(state,root,store=store,checkpoint=head)
+        return dict(status=state['status'],reason=state['stop_reason'],network_calls=0,
+                    receipt_sha256=result['receipt_sha256'],checkpoint_sha256=result['checkpoint_sha256'])
+
+
+def defer_visible(cfg, workspace, checkpoint_sha256, listing_id, reason):
+    result = defer_visible_group(cfg, workspace, checkpoint_sha256,
+                                 [dict(listing_id=listing_id, reason=reason)])
+    return dict(result, deferred=listing_id, reason=reason)
+
+
+def defer_visible_group(cfg, workspace, checkpoint_sha256, entries):
+    """Verify the ordered, eligible prefix on a private state before a single write."""
+    from .durable_checkpoint import DurableCheckpointStore
+    from .review_snapshot import STOP_REASONS, DEFER_EVENT
+    root = sio.checked(workspace)
+    require(isinstance(entries, list) and entries and all(
+        type(r) is dict and set(r)=={'listing_id','reason'} and type(r['listing_id']) is str
+        and r['reason'] in STOP_REASONS for r in entries) and
+        len(set(r['listing_id'] for r in entries))==len(entries), 'invalid deferrals')
+    with workspace_lock(root):
+        store=DurableCheckpointStore(root/'checkpoints')
+        s=vh.open_state(store)
         require(s['config_sha256']==fingerprint(cfg) and s['plan']==plan(cfg)
-                and s['status']=='host_required' and not s.get('inflight') and reason in STOP_REASONS
+                and s['status']=='host_required' and not s.get('inflight')
                 and sb.state_hash(s)==checkpoint_sha256,'exact unreserved active checkpoint required')
-        t=next((x for x in pending(s) if host_action(x) and _can(s,x)),None)
-        require(t and t.get('page_action') in ('more','expand') and t.get('session')
-                and t['listing_id']==listing_id,'only the next active tab can be deferred')
-        s['events'].append(dict(event=DEFER_EVENT,reason=reason,task_id=t['id'],listing_id=listing_id,
-            session=t['session'],profile_attempt=t['profile_attempt'],prior_sha256=t['prior_sha256'],
-            from_checkpoint=checkpoint_sha256,calls=0))
-        nxt=next((x for x in pending(s) if host_action(x) and _can(s,x)),None)
-        s['status']='host_required' if nxt else 'awaiting_user'
-        s['stop_reason']='authorized_host_handoff_pending' if nxt else 'host_tranche_finished'
+        def first():
+            return next((x for x in pending(s) if host_action(x) and _can(s,x)),None)
+        t=first()
+        for row in entries:
+            require(t and t.get('page_action') in ('more','expand') and t.get('session')
+                    and t['listing_id']==row['listing_id'], 'only the next active tab can be deferred')
+            s['events'].append(dict(event=DEFER_EVENT, **row, task_id=t['id'],
+                session=t['session'],profile_attempt=t['profile_attempt'],prior_sha256=t['prior_sha256'],
+                from_checkpoint=checkpoint_sha256,calls=0))
+            t=first()
+        s['status']='host_required' if t else 'awaiting_user'
+        s['stop_reason']='authorized_host_handoff_pending' if t else 'host_tranche_finished'
         checkpoint=_save(store,root,s,DEFER_EVENT)
         result=report(s,root,store=store,checkpoint=checkpoint)
-        return dict(status=result['status'],deferred=listing_id,reason=reason,
+        return dict(status=result['status'],deferred=entries,
                     checkpoint_sha256=result['checkpoint_sha256'],network_calls=0,
-                    next_task=nxt,receipt_sha256=result['receipt_sha256'])
+                    next_task=t,receipt_sha256=result['receipt_sha256'])
 
-def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None, source_log=None, expected_action=None):
+
+def release_unsent(cfg,workspace,turn,reason):
+    """Only the original, unspent in-process capability can establish zero sends."""
+    from .durable_checkpoint import DurableCheckpointStore
+    require(type(turn) is runtime.Turn and reason in runtime.BEFORE and not turn.sent and
+            turn.issued and not turn.closed, 'no proof of non-dispatch')
+    root=sio.checked(workspace)
+    with workspace_lock(root):
+        store=DurableCheckpointStore(root/'checkpoints')
+        s=vh.open_state(store)
+        r=s.get('inflight')
+        b=s['research110']['batches'][-1]
+        require(runtime.policy(b) and r and r['task']==turn.task and s['config_sha256']==fingerprint(cfg)
+                and turn.key==fingerprint(r['execution_permit']) and turn.digest==b['approval']['plan_sha256']
+                and not turn.sent and not turn.closed and (reason!='expired_before_dispatch' or turn.late()),
+                'lost, sent or mismatched reservation')
+        turn.closed=True
+        elapsed=max(0,(campaign.utc()-campaign.instant(r['started_at'])).total_seconds())
+        charged=min(elapsed,r['max_seconds'],r['max_wall_seconds'])
+        event=dict(event=runtime.RELEASE,reason=reason,task_id=r['task']['id'],
+             listing_id=r['task']['listing_id'],session=r['task'].get('session'),
+             permit=turn.key,attempt_id=r['attempt_id'],batch=b['batch_sha256'],
+             observed_seconds=elapsed,charged_seconds=charged,charged_requests=0,
+             prepared_at=turn.prepared,preparation_seconds=turn.prep_seconds,started_at=r['started_at'],
+             closed_at=now(),capacity_returned=r['timing_reservation']['visible_limit'],
+             dispatch_confirmed=False)
+        event['capacity_returned']=dict(event['capacity_returned'],
+             seconds=r['max_seconds']-charged,wall_seconds=r['max_wall_seconds']-charged)
+        require(r['attempt_number']==1 and s['research18']['tasks'][r['task']['id']]['attempts']==1,
+                'cannot return a repeated task')
+        rr.add_observed(s,rr.observe_state(s),charged,charged,0)
+        s['elapsed_seconds']+=charged
+        s['wall_seconds']+=charged
+        ra.finish(s,r,returned=True)
+        s['research18']['tasks'].pop(r['task']['id'])
+        s['events'].append(event)
+        s['inflight']=None
+        more=any(host_action(t) and _can(s,t) for t in pending(s))
+        s['status']='host_required' if more else 'awaiting_user'
+        s['stop_reason']='authorized_host_handoff_pending' if more else reason
+        checkpoint=_save(store,root,s,'visible_reservation_released')
+        if not more and not runtime.policy(b).get('transit'):
+            emit(root/'market-state.json',seal(s))
+            report(s,root,store=store,checkpoint=checkpoint)
+        return dict(event,status=s['status'],checkpoint_sha256=sb.state_hash(s),network_calls=0)
+
+
+def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None, source_log=None, expected_action=None, campaign_sha256=None, _turn=None):
     """Reserve one externally executed host action, or commit its attested receipt.
 
     This function never calls a host search/model. Unknown reservations must be
@@ -1219,7 +1398,7 @@ def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None
     require(confirmed is True, 'public access confirmation required for host work')
     root = Path(workspace)
     with workspace_lock(root):
-        store = DurableCheckpointStore(root/'checkpoints'); s = verify(store.load())
+        store = DurableCheckpointStore(root/'checkpoints'); s = vh.open_state(store)
         require(s['config_sha256'] == fingerprint(cfg), 'configuration drift')
         require(s['plan'].get('evidence_authority_version') == ea.VERSION, 'prior execution contract is archive-only')
         if response is None:
@@ -1227,6 +1406,17 @@ def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None
             require(s['status'] == 'host_required' and not s['inflight'], 'no authorized host handoff at this checkpoint')
             t = next((t for t in pending(s) if host_action(t) and _can(s,t)),None)
             require(t is not None, 'selected host budget exhausted or no verified cohort')
+            batch=s['research110']['batches'][-1]
+            from . import handoff
+            if handoff.policy(batch):
+                handoff.ready(s,batch,t,expected_action)
+            if campaign.config(batch):
+                require(campaign_sha256==batch['approval']['plan_sha256'], 'exact active campaign hash required')
+            if runtime.policy(batch):
+                require(type(_turn) is runtime.Turn and _turn.task==t and _turn.digest==campaign_sha256 and
+                        _turn.issued is None and not _turn.closed and expected_action and
+                        _turn.probe==runtime.policy(batch)['host']['probe_sha256'],
+                        'continuous supervisor and ready session required')
             if expected_action is not None:
                 require(expected_action==(sb.state_hash(s),t['id']) and t.get('page_action'),'browser handoff changed')
             rem = sb.remaining(s)
@@ -1241,20 +1431,49 @@ def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None
                 'max_records': max_rows, **rp.begin_attempt(s, t, s['elapsed_seconds']),
                 'timing_reservation': {'observed_before': rr.observe_state(s), 'charged_before': rr.charge_snapshot(s), 'remaining_at_reservation': deepcopy(rem)}}
             if t.get('page_action'):
-                s['inflight']['url']=t['target_url']
+                from . import review_limits as limits
+                caps=limits.limits(s['research110']['batches'][-1])
+                require(caps,'visible action needs a new bounded tranche')
+                require(campaign.ready(s,t,rem,s['inflight']['started_at']), 'insufficient real time or capacity')
+                bound=campaign.allocate(batch,rem,s['inflight']['started_at'])
+                s['inflight']['timing_reservation']['visible_limit']=bound
+                s['inflight'].update(url=t['target_url'],max_seconds=bound['seconds'],
+                    max_wall_seconds=bound['wall_seconds'],max_records=bound['records'],max_model_seconds=0)
+                max_rows=bound['records']
+            if runtime.policy(batch):
+                s['inflight']['timing_reservation']['ready_head']=expected_action[0]
             execution.bind(s, s['inflight'])
             checkpoint = _save(store, root, s, 'host_reserved')
             if fault_hook: fault_hook('host_reserved', s)
-            return {'schema_version': SCHEMA, 'checkpoint_sha256': sb.state_hash(s), 'task': t,
+            grant={'schema_version': SCHEMA, 'checkpoint_sha256': sb.state_hash(s), 'task': t,
                 'permit':deepcopy(s['inflight']['execution_permit']),
                 'permit_sha256':fingerprint(s['inflight']['execution_permit']),
                 'max_tool_calls': 0 if t['stage'] == 'analysis' else 1,
-                'max_seconds': rem['seconds'], 'max_model_seconds': rem['model_seconds'],
-                'max_wall_seconds': rem['wall_seconds'],
-                'max_records': s['inflight']['max_records'], 'max_response_bytes':meter.ceiling(s['inflight']), 'resource_limits': rem['resources'], 'blocked_origins': s['blocked_providers'],
+                'max_seconds': s['inflight']['max_seconds'], 'max_model_seconds': s['inflight']['max_model_seconds'],
+                'max_wall_seconds': s['inflight']['max_wall_seconds'],
+                'max_records': max_rows, 'max_response_bytes':meter.ceiling(s['inflight']), 'resource_limits': meter.reservation(s['inflight']), 'blocked_origins': s['blocked_providers'],
                 'latest_checkpoint': checkpoint,
+                **campaign.handoff(s,s['inflight']),
                 'rule': ('One visible public operation only. Same URL, product, tab and prior cursor. Stop at any restriction. No private endpoint, login, redirection, guessed path or retry.'
                          if t.get('page_action') else 'One exact authorized action only. No direct-store proxy, login, bypass or extra contact. Attested execution is not independent proof.')}
+            if runtime.policy(batch):
+                _turn.issue(grant,root)
+            if handoff.policy(batch):
+                cmd=handoff.command(s)
+                require(campaign.utc()<campaign.instant(cmd['deadline']),'HOLD expired before handoff')
+                return dict(reservation_only=True,command=cmd)
+            return grant
+        from . import handoff
+        attestation=None
+        batch=s['research110']['batches'][-1]
+        if handoff.policy(batch):
+            if response.get('handoff'):
+                for row in reversed(s['receipts']):
+                    if (row.get('handoff') or {}).get('proof')==fingerprint(response):
+                        from .portable import lookup
+                        return dict(idempotent=True,receipt=lookup(s,row['attempt_id']))
+            require(s['inflight'],'no reservation')
+            response,attestation=handoff.admit(s,response,root)
         reservation = s['inflight']
         require(reservation and reservation.get('execution_kind') == 'host_reserved', 'no host reservation')
         require(reservation.get('execution_permit') == execution.asdict(execution.permit(s, reservation)), 'stale host reservation')
@@ -1262,6 +1481,18 @@ def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None
         require(response.get('task_id') == t['id'] and response.get('checkpoint_sha256') == sb.state_hash(s), 'host receipt checkpoint/task mismatch')
         status = response.get('status')
         require(status in ('ok', 'empty', 'blocked', 'unavailable', 'interrupted_unknown'), 'invalid host outcome')
+        restricted=t.get('page_action') and (response.get('http_status') in rp.ACCESS_HTTP or
+            response.get('document_status') in rp.ACCESS_HTTP or response.get('access_restricted') is True)
+        if restricted:status='blocked'
+        batch=s['research110']['batches'][-1]
+        managed=runtime.policy(batch)
+        if managed:
+            require(status in ('interrupted_unknown','blocked') or type(_turn) is runtime.Turn and
+                    _turn.sent and _turn.key==fingerprint(reservation['execution_permit']) and
+                    _turn.digest==batch['approval']['plan_sha256'],'runner lost: reconcile as unknown only')
+        campaign.check_response(batch,reservation,dict(response,status=status))
+        if campaign.config(batch) and status=='ok':
+            require(campaign.instant(response['captured_at'])<=campaign.utc(),'future capture')
         calls = response.get('tool_calls'); duration = response.get('seconds'); model_time = response.get('model_seconds', 0)
         require(type(calls) is int and 0 <= calls <= (0 if t['stage'] == 'analysis' else 1), 'host calls exceed reservation')
         require(status != 'ok' or t['stage'] == 'analysis' or calls == 1, 'successful search requires actual tool-call receipt')
@@ -1273,6 +1504,12 @@ def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None
         require(status != 'ok' or isinstance(response.get('source_receipt'), str) and response['source_receipt'].strip(), 'actual host source/model receipt required')
         probe={**reservation,'status':status}
         room=meter.receive(probe,response)
+        if attestation:
+            weight=max(len(handoff.canonical_json(response).encode()),len(handoff.canonical_json(dict(handoff=attestation['evidence'],snapshot=response,slot=attestation['claim']['slot'])).encode()))
+            kept=len(handoff.canonical_json([response,attestation]).encode())
+            require(max(weight,kept)<=meter.ceiling(probe),'HOLD: envelope accounting ceiling')
+            for k in ('resource_used','resource_offered'):
+                probe[k].update(receive_bytes=weight,retain_bytes=kept)
         if status=='ok' and room:
             room=(meter.fit(probe,'cards',len(response.get('cards',[]))) if t['stage']=='host_discovery'
                   else meter.capacity(probe,1 if t['stage']=='host_profile' else len(rows)))
@@ -1299,8 +1536,26 @@ def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None
                   'tool_calls_reported': calls, 'seconds': duration, 'model_seconds': model_time,
                   'received_records': len(rows), 'finished_at': now(), 'source_receipt': response.get('source_receipt'),
                   'response_sha256': fingerprint(response)}
+        if attestation:
+            record['handoff']=attestation
         record.update(resource_used=probe['resource_used'],resource_offered=probe['resource_offered'])
-        if not room and status!='interrupted_unknown':
+        if managed:
+            if _turn is not None:
+                require(response.get('ui_evidence')==_turn.evidence,'failure evidence lost')
+                record['runtime']=_turn.outcome(record)
+            else:
+                record['runtime']=dict(outcome='source_restricted' if status=='blocked' else 'interrupted_unknown',
+                    dispatch_at=None,plan=batch['approval']['plan_sha256'],permit=fingerprint(reservation['execution_permit']),
+                    probe=None,preparation_seconds=None,before_settle_seconds=None,ui=None)
+        if status=='interrupted_unknown' and t.get('page_action'):
+            observed=response.get('observed_error')
+            record['reason']='outcome_unknown_not_replayed'
+            record['observed_error']=observed if observed in ('ERR_EMPTY_RESPONSE','timeout','unclassified') else 'unclassified'
+        if status=='blocked' and t.get('page_action'):
+            record['reason']='access_restricted'
+            if restricted:
+                record['reported_http_status']=response.get('http_status',response.get('document_status'))
+        if not room and status not in ('interrupted_unknown','blocked'):
             record.update(status=probe['status'],reason=probe['reason'],withheld_page=probe['withheld_page'])
         if is_review:
             record.update(review_admission=probe['review_admission'],status=probe['status'],
@@ -1314,7 +1569,7 @@ def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None
                 record['reason']=probe['reason']
         if t.get('page_action'):
             from .public_walk import ingest
-            if room:ingest(s,record,response,sb.state_hash(s))
+            if room:ingest(s,record,response,sb.state_hash(s),_index=vh.cursor(store,t))
         elif room:
             host_catalog.accept(s,t,response,record,rows)
         if t['stage'] in ('host_identity','host_critical','host_counter') and room and status=='ok':
@@ -1345,6 +1600,8 @@ def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None
             rr.mark_unknown(s); rp.abandon_inflight(s,t)
         else:
             rr.add_observed(s,prior_observed,duration,duration+model_time,model_time)
+        from .review_queue import failure_context
+        failure_context(record)
         ra.finish(s, record)
         s['receipts'].append(record); s['inflight'] = None
         s['elapsed_seconds'] += duration; s['wall_seconds'] += duration + model_time; s['model_seconds'] += model_time
@@ -1356,19 +1613,40 @@ def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None
                 q['stage']=='host_discovery' and _can(s,q) for q in pending(s)):
             _freeze(s)
         if status=='unavailable' and t.get('page_action'):
-            record['reason']='target_unavailable_no_replay'
+            record['reason']=record.get('runtime',{}).get('outcome','target_unavailable_no_replay')
         elif status in ('blocked', 'unavailable'):
             target = s['blocked_providers'] if status == 'blocked' else s['unavailable_providers']
             origin=t['provider'] if t.get('page_action') else 'host'
             if origin not in target: target.append(origin)
-        if status=='interrupted_unknown':
+        route=None
+        if managed and managed.get('transit'):
+            from .review_transit import state as route_state
+            route=route_state(s,batch)
+            record['route_gate']=route
+        if status=='blocked' and t.get('page_action'):
+            s['status']='awaiting_user'; s['stop_reason']='source_access_restricted'
+        elif status=='interrupted_unknown':
             s['status']='awaiting_user'; s['stop_reason']='interrupted_unknown'
             s['events'].append({'event':'host_interruption_charged','task_id':t['id'],'timing_outcome':deepcopy(record['timing_outcome'])})
+            if route:
+                s['stop_reason']=route['reason'] or 'independent_check_unavailable'
+                if route['pending'] and any(host_action(x) and _can(s,x) for x in pending(dict(s,status='host_required'))):
+                    s['status']='host_required'
+                    s['stop_reason']='only_approved_route_check_pending'
+                    record['review_outcome']['stage']='independent_check_only'
+        elif route and route['halted']:
+            s['status']='awaiting_user';s['stop_reason']=route['reason']
         else:
             s['status'] = 'host_required' if any(host_action(t) and _can(s,t) for t in pending(s)) else 'awaiting_user'
             s['stop_reason'] = 'authorized_host_handoff_pending' if s['status'] == 'host_required' else 'host_tranche_finished'
         checkpoint = _save(store, root, s, 'host_committed')
         if fault_hook: fault_hook('host_committed', s)
+        if route:
+            return dict(store.progress,route_gate=route,attempt_id=record['attempt_id'],
+                        transport=record['runtime'].get('transport'))
+        if s['status']=='host_required':
+            return store.progress
+        emit(root/'market-state.json',seal(s))
         return report(s, root, store=store, checkpoint=checkpoint)
 
 

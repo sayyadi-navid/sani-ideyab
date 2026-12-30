@@ -346,7 +346,8 @@ def dispatch(s, rec, checkpoint, url, content, payload, *, store):
             and prior['task']==rec['task'] and saved['plan']['approval_sha256']==s['plan']['approval_sha256'],
             'dispatch requires current durable reservation')
     if rec['execution_kind']=='native_http':
-        require(s['plan']['scope']['dataset']=='real' and store.load()==saved,
+        from .verified_head import durable_reservation
+        require(s['plan']['scope']['dataset']=='real' and durable_reservation(store,saved,checkpoint),
                 'no synthetic or inconsistent native reservation')
     active=_Dispatch(typed,fingerprint([url,content,payload]),rec['timeout_seconds'],rec['execution_kind'])
     from .resource_meter import ceiling
