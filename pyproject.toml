@@ -1,13 +1,14 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "ideayab-engine"
-version = "1.11.3"
+version = "1.11.4"
 description = "Local evidence-backed opportunity research engine"
 requires-python = ">=3.10"
 dependencies = []
+license-files = ["LICENSE", "NOTICE"]
 
 [project.urls]
 Repository = "https://github.com/sayyadi-navid/sani-ideyab"
@@ -16,7 +17,6 @@ Repository = "https://github.com/sayyadi-navid/sani-ideyab"
 ideayab = "ideayab_engine.__main__:main"
 
 [tool.setuptools]
-license-files = ["LICENSE", "NOTICE"]
 package-dir = {"" = "skill/ideayab/scripts"}
 py-modules = ["evidence", "collect", "collect_html"]
 
@@ -29,4 +29,4 @@ target-version = "py310"
 line-length = 100
 
 [tool.setuptools.package-data]
-ideayab_engine = ["sani_assets/*.png", "sani_assets/*.json", "sani_assets/*.md"]
+ideayab_engine = ["browser-lock.txt", "sani_assets/*.png", "sani_assets/*.json", "sani_assets/*.md"]

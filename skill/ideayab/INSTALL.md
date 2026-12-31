@@ -1,8 +1,8 @@
 # راه‌اندازی سانی روی Windows و Linux | Native setup
 
-**1.11.3 · 4NATIVE** · نسخهٔ پایدار · Stable
+**1.11.4 · 4NATIVE** · نسخهٔ پایدار · Stable
 
-[دریافت اسکیل | Download Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.3/sani-ideyab-v1.11.3-skill.zip) · [SHA-256](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.3/sani-ideyab-v1.11.3-SHA256SUMS.txt) · [All files](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.3)
+[دریافت اسکیل | Download Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-skill.zip) · [SHA-256](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-SHA256SUMS.txt) · [All files](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.4)
 
 ## راه‌اندازی در Codex Desktop
 
@@ -39,15 +39,21 @@ python3 -B -m ideayab_engine sani-workflow ../examples/evaluate.json
 python3 -B -m ideayab_engine market-plan ../examples/config.json --workspace "$case_dir"
 ```
 
-The standalone check runs the bundled engine with your local Python with standard libraries only. It inspects the supplied folder and a disposable child. Readiness is local to this path and build. A working browser, continuity, public access and a matching owner-approved plan must be established separately. Without a local execution tool, use the [text guide](references/chat.md).
+The standalone check runs the bundled engine with your local Python with standard libraries only. It inspects the supplied folder and a disposable child. Readiness is local to this path and build. Use a matching owner-approved plan for public acquisition. Check browser continuity separately for interactive reviews. Without a local execution tool, use the [text guide](references/chat.md).
+
+## بررسی مسیرها | Check the two paths
+
+از پوشهٔ همین اسکیل با `python -I -B sani.py sani-doctor --workspace "$case"` وضعیت جست‌وجو و مرورگر را جدا ببینید. [نصب اختیاری درایور، آزمون تب و بازخوانی صف](references/browser.md) را برای مرحلهٔ نظرات دنبال کنید.
+
+Run `sani-doctor` after verifying the Skill. Use the [browser guide](references/browser.md) to prepare an isolated driver for interactive review controls.
 
 ## Optional CLI | نصب اختیاری خط فرمان
 
-Use a fresh virtual environment and the matching file `ideayab_engine-1.11.3-py3-none-any.whl`. This build's wheel SHA-256 is `abf635dd1e2dab3efc0307f06395f7f58f11518a237c033b32754c73e97dfaf2`. Verify the digest independently before installing. From the directory holding that wheel on Windows, run the following commands.
+Use a fresh virtual environment and the matching file `ideayab_engine-1.11.4-py3-none-any.whl`. This build's wheel SHA-256 is `810c80dd277cdc4227e4df95925736f7298e27c6ef632a871760978382a65f87`. Verify the digest independently before installing. From the directory holding that wheel on Windows, run the following commands.
 
 ```powershell
 python -m venv .venv-sani
-.\.venv-sani\Scripts\python.exe -m pip install --no-deps --no-index .\ideayab_engine-1.11.3-py3-none-any.whl
+.\.venv-sani\Scripts\python.exe -m pip install --no-deps --no-index .\ideayab_engine-1.11.4-py3-none-any.whl
 .\.venv-sani\Scripts\ideayab.exe --build-info
 .\.venv-sani\Scripts\ideayab.exe host-capabilities --workspace "$case"
 ```

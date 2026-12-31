@@ -72,6 +72,24 @@ class Local(unittest.TestCase):
         self.tab.evaluate('()=>{'+self.code+action+';};}')
         return self.x.observe(self.h,self.g,self.prev,self.t['session'])
 
+    def test_myket_visible_only(self):
+        from routes import html
+        markup=html('myket','Ledger','https://myket.ir/app/org.example.stock')
+        self.tab.set_content(markup.replace('</h1>','</h1><p>نسخه ۱.۴</p>').replace('</main>','<h2>پیشنهادها</h2></main>'))
+        task=dict(self.t,provider='myket',page_action='open',listing_id='myket:org.example.stock')
+        observed=self.x.read(self.tab,task)
+        self.assertEqual(observed,self.x.read(self.tab,task))
+        self.assertEqual([x[1] for x in observed[5]],[1,2,3,4,5])
+        self.assertTrue(all(x[0] and not x[5] for x in observed[5]))
+        self.assertEqual(observed[4],[])
+        self.assertRaises(Exception,self.x.read,self.tab,self.t)
+        self.tab.locator('.comment-wrapper').first.evaluate('el=>el.setAttribute("aria-busy","true")')
+        self.assertRaises(Exception,self.x.read,self.tab,task)
+
+    def test_offline_capability_probe(self):
+        from ideayab_engine import readiness
+        readiness._click_test(self.host)
+
     def test_screen_error_preserved(self):
         x=self.event("""this.innerText='تلاش دوباره';this.insertAdjacentHTML('beforebegin','<div role="alert">دریافت نظرها با مشکل مواجه شد.</div>')""")
         self.assertEqual(x['status'],'unavailable')

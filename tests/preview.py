@@ -9,7 +9,7 @@ EXAMPLES = Path(__file__).resolve().parents[1]/'skill'/'ideayab'/'examples'
 
 class Preview(unittest.TestCase):
     def test_installed(self):
-        self.assertEqual(cli('--build-info'), {'product': '1.11.3', 'build': '4NATIVE'})
+        self.assertEqual(cli('--build-info'), {'product': '1.11.4', 'build': '4NATIVE'})
 
     def test_evaluate(self):
         preview = cli('sani-workflow', str(EXAMPLES/'evaluate.json'))

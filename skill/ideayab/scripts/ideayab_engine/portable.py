@@ -4,8 +4,6 @@ Only the resident supervisor injects a port. No dynamic import from input or DOM
 from importlib.util import find_spec
 from typing import Protocol
 from urllib.parse import urlsplit
-from pathlib import Path
-import os
 import time
 from .models import fingerprint as fp, canonical_json
 from .execution import require
@@ -21,9 +19,12 @@ def inventory(browser=None):
     from . import secure_io
     usable=False
     if browser:
-        path=secure_io.checked(browser)
-        usable=path.is_file() and os.access(path,os.X_OK)
-    pw=find_spec('playwright') is not None
+        from .readiness import locate
+        usable=locate(browser)[1] is not None
+    try:
+        pw=find_spec('playwright') is not None
+    except (ValueError, ImportError, OSError):
+        pw=False
     routes={
       'http':dict(implementation=YES,operations=['discovery','profile','exploration'],tls=UNKNOWN),
       'handoff':dict(implementation=YES,host=UNKNOWN,operations=['open','more','expand'],tls=UNKNOWN),
@@ -75,7 +76,8 @@ class PublicHTTP:
 def quarantine(result):
     from .transport import Result
     if result.http_status is None and result.reason in ('transport_error','transport_timeout'):
-        return Result('unavailable',reason='unknown_send_quarantined',retryable=False)
+        return Result('unavailable',reason='unknown_send_quarantined',retryable=False,
+                      transport_signal=getattr(result,'transport_signal',None))
     return result
 
 def command(turn,g,sid):

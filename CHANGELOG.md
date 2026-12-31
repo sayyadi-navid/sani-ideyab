@@ -1,5 +1,10 @@
 # Changelog · تغییرات
 
+## v1.11.4 · Stable
+
+- جست‌وجو، شرح محصول و نظرهای نمایان بازار و مایکت را مستقل از مرورگر آماده کنید. وضعیت هر منبع و کار باقی‌مانده از روی رسیدها در دسترس است.
+- Check browser readiness in the selected Python, install an isolated Playwright driver with consent and inspect the verified case after interruptions.
+
 ## v1.11.3 · Stable
 
 - Run Sani directly on Windows with local NTFS or on Linux.

@@ -16,6 +16,16 @@ ERRORS=('ERR_EMPTY_RESPONSE','ERR_CONNECTION_CLOSED','ERR_CONNECTION_RESET',
         'ERR_CERT_AUTHORITY_INVALID','ERR_NETWORK_CHANGED','ERR_INTERNET_DISCONNECTED')
 
 
+def browser_error(exc):
+    # Allowlisted browser signals only. The diagnostic never grants a retry.
+    match = re.search(r'\bnet::(ERR_[A-Z_]+)\b',str(exc))
+    if match and match[1] in ERRORS:
+        return match[1]
+    if str(exc).strip() in ERRORS:
+        return str(exc).strip()
+    return 'timeout' if 'timeout' in type(exc).__name__.lower() else 'unclassified'
+
+
 def host_info(browser, identity):
     def numeric(s):
         return s if re.fullmatch(r'[0-9.]{1,40}',s) else 'unknown'

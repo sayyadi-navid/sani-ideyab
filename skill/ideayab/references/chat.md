@@ -1,4 +1,4 @@
-# Sani | IdeYab · Chat guide · 1.11.3
+# Sani | IdeYab · Chat guide · 1.11.4
 
 Stable release • نسخهٔ پایدار · Text workflow only. No live permission.
 

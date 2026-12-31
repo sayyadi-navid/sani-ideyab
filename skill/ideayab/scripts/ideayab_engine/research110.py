@@ -1043,11 +1043,14 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
                             from .portable import PublicHTTP
                             r=PublicHTTP().open(rec,url,ctype,payload)
                         else:r = transport(url, ctype, **({'payload': payload} if payload else {}), timeout=rec['timeout_seconds'])
-                except (OSError, TimeoutError): r = Result('unavailable', retryable=True, reason='transport_error')
+                except (OSError, TimeoutError) as exc:
+                    from .transport import signal
+                    r = Result('unavailable', retryable=True, reason='transport_error',transport_signal=signal(exc))
                 if native and t['provider'] in ('bazaar','myket'):
                     from .portable import quarantine
                     r=quarantine(r)
                     if r.reason=='unknown_send_quarantined':
+                        rec['transport_signal']=r.transport_signal or 'transport_unknown'
                         s['status']='awaiting_user';s['stop_reason']=r.reason
                 update_time(); observed = now()
                 rec.update(status=r.status, http_status=r.http_status, reason=r.reason,
@@ -1080,6 +1083,8 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
                 s['receipts'].append(rec); s['inflight'] = None
                 checkpoint = _save(store, root, s, 'review_committed' if t['stage'] == 'review' else 'native_committed')
                 if fault_hook: fault_hook('review_committed' if t['stage'] == 'review' else 'native_committed', s)
+                if s['stop_reason']=='unknown_send_quarantined':
+                    break
             update_time(); tasks = pending(s)
             if s['status'] == 'running':
                 s['status'] = 'host_required' if any(host_action(t) and _can(s,t) for t in tasks) else 'awaiting_user'
@@ -1555,7 +1560,8 @@ def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None
         if status=='interrupted_unknown' and t.get('page_action'):
             observed=response.get('observed_error')
             record['reason']='outcome_unknown_not_replayed'
-            record['observed_error']=observed if observed in ('ERR_EMPTY_RESPONSE','timeout','unclassified') else 'unclassified'
+            from .review_transit import ERRORS
+            record['observed_error']=observed if observed in (*ERRORS,'timeout') else 'unclassified'
         if status=='blocked' and t.get('page_action'):
             record['reason']='access_restricted'
             if restricted:
