@@ -17,7 +17,7 @@ EXAMPLES = Path(__file__).resolve().parents[1] / 'skill' / 'ideayab' / 'examples
 CFG = EXAMPLES / 'config.json'
 
 
-def fixtures(config):
+def fixtures(config, *, metadata_only=False):
     """Only public URL identities are derived. All payloads are fictional and local."""
     data = {}
     s = research.start(config)
@@ -39,7 +39,34 @@ def fixtures(config):
                    'aggregateRating': {'ratingValue': 3, 'reviewCount': 5},
                    'review': [{'reviewBody': f'At {service} I used the stock count filter on shelf {i} and need a printable report of missing products.',
                                'reviewRating': {'ratingValue': i}} for i in range(1,6)]}
-        data[url] = {'body': '<script type="application/ld+json">'+json.dumps(profile)+'</script>'}
+        if metadata_only:
+            data[url] = {'body': '<script type="application/ld+json">'+json.dumps(profile)+'</script>'}
+            continue
+        description = (profile['description'] if service == 'bazaar' else
+                       'A shopkeeper can manage inventory offline. Record a stock count by aisle, '
+                       'compare opening and closing quantities and print a daily replenishment list.')
+        profile['description'] = description
+        for item in profile['review']:
+            item['@type'] = 'Review'
+        if service == 'bazaar':
+            articles = ''.join(
+                '<article class="page-module__x__review"><div class="page-module__x__reviewMetadata">'
+                f'<span class="rhyme-star-rating" aria-label="{i} of 5"></span></div>'
+                f'<p>{item["reviewBody"]}</p></article>'
+                for i,item in enumerate(profile['review'],1))
+            content = (f'<section class="page-module__x__descriptionCard"><div id="app-description">{description}</div></section>'
+                       '<section id="reviews" aria-labelledby="app-reviews-heading">'
+                       '<h2 id="app-reviews-heading">نظرات و امتیازها</h2>'
+                       f'<div class="page-module__x__reviewList">{articles}</div>'
+                       '<button>همه نظرها</button></section>')
+        else:
+            articles = ''.join(f'<div class="comment-box"><p>{x["reviewBody"]}</p></div>'
+                               for x in profile['review'])
+            content = (f'<div class="description-wrapper">{description}</div>'
+                       '<div class="user-review-wrapper"><div class="rating-title"><span>5 نظر</span></div>'
+                       f'<div class="comment-wrapper">{articles}</div></div>')
+        data[url] = dict(body='<script type="application/ld+json">'+json.dumps(profile)+'</script>'
+                         +f'<main><h1>{name}</h1>{content}</main>')
     return {'schema_version': 1, 'dataset': 'synthetic', 'responses': data}
 
 
@@ -261,6 +288,22 @@ except FileExistsError:
             first = tip
         self.assertFalse((self.work/'market.lock').exists())
 
+    def test_metadata_is_not_a_complete_profile(self):
+        fixture = self.root/'metadata.json'
+        io.write(fixture,json.dumps(fixtures(json.loads(CFG.read_bytes()),metadata_only=True)))
+        plan = self.invoke('market-plan',CFG,'--workspace',self.work)
+        self.invoke('market-research',CFG,'--workspace',self.work,'--fixtures',fixture,
+                    '--public-access-confirmed','--approve-plan',plan['approval_sha256'],codes=(0,2))
+        recs = Store(self.work/'checkpoints').load()['receipts']
+        pages = [r for r in recs if r['task']['stage']=='profile']
+        self.assertEqual(len(pages),2)
+        for r in pages:
+            self.assertEqual(r['execution_kind'],'offline_fixture')
+            self.assertEqual(r['status'],'uncertain_payload')
+            self.assertIn('unusable_description_type_or_markup',r['pdp_validation']['reasons'])
+            self.assertFalse(r['pdp_validation']['usable'])
+        self.assertFalse(io.read_bytes(self.work/'public-reviews.jsonl').strip())
+
     def test_installed_synthetic_research(self):
         cfg = json.loads(CFG.read_bytes())
         self.assertEqual(cfg['intake']['dataset'],'synthetic')
@@ -277,6 +320,25 @@ except FileExistsError:
         self.assertEqual(len(state['receipts']),4)
         self.assertTrue(all(x['execution_kind']=='offline_fixture' for x in state['receipts']))
         self.assertEqual(len(state['registry']),2)
+        self.assertEqual([x['status'] for x in state['receipts']],['ok']*4)
+        pages = {r['task']['provider']:r for r in state['receipts'] if r['task']['stage']=='profile'}
+        self.assertEqual(set(pages),{'bazaar','myket'})
+        for provider,expected in [('bazaar','more'),('myket','no_public_next_observed')]:
+            page = pages[provider]
+            self.assertTrue(page['pdp_validation']['usable'])
+            self.assertEqual(page['public_window']['count'],5)
+            self.assertEqual(page['public_window']['state'],expected)
+            self.assertEqual(page['public_window']['application'],'direct')
+        public = io.read_bytes(self.work/'public-reviews.jsonl')
+        rows = [json.loads(line) for line in public.splitlines()]
+        self.assertEqual(len(rows),10)
+        self.assertEqual(len({r['evidence_id'] for r in rows}),10)
+        self.assertEqual(len({r['text'] for r in rows}),10)
+        for provider in pages:
+            texts = [r for r in rows if r['source']==provider]
+            self.assertEqual(sorted(r['stars'] for r in texts),[1,2,3,4,5])
+            self.assertTrue(all(r['dataset']=='synthetic' and r['version'] is None
+                                and r['published_at'] is None for r in texts))
         store = Store(self.work/'checkpoints')
         self.assertTrue(store.verify_artifacts()['current_state_matches'])
         self.assertEqual(store.load()['receipts'],state['receipts'])
@@ -302,6 +364,10 @@ except FileExistsError:
         self.assertEqual(report['latest_checkpoint']['chain_sha256'],head)
         self.assertEqual(io.read_bytes(store.current_path),tip)
         self.assertEqual(json.loads(io.read_bytes(self.work/'market-state.json'))['receipts'],state['receipts'])
+        self.assertEqual(io.read_bytes(self.work/'public-reviews.jsonl'),public)
+        published = json.loads(io.read_bytes(self.work/'market-report.json'))
+        self.assertEqual(published['receipt_sha256'],report['receipt_sha256'])
+        self.assertEqual(published['latest_checkpoint']['chain_sha256'],head)
         self.assertTrue(Store(store.path).verify_artifacts()['current_state_matches'])
 
 
