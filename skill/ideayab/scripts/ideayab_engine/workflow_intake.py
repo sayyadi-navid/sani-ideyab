@@ -7,7 +7,7 @@ def intake(x):
     require(type(x) is dict and set(x)<=set(QUESTIONS) and
             all(isinstance(v,str) and len(v)<=4096 for v in x.values()),'invalid workflow fields')
     data={k:v.strip() for k,v in x.items() if v.strip()}
-    mode=data.get('mode') or ('evaluate' if 'idea' in data else 'discover' if 'domain' in data else None)
+    mode=data.get('mode') or (None if ('idea' in data)==('domain' in data) else 'evaluate' if 'idea' in data else 'discover')
     require(mode in (None,'evaluate','discover'),'select evaluate or discover')
     keys=['mode'] if not mode else ['idea' if mode=='evaluate' else 'domain','audience','market','platform']
     missing=[k for k in keys if k not in data]

@@ -62,7 +62,7 @@ def feature_plan(report,spec,index,queue):
     return _feature_plan(report,spec,index,queue)
 
 
-def _competition_matrix(rows, identities, spec, queue, market):
+def _competition_matrix(rows, identities, spec, queue, market, *, contexts=None):
     """Record-level matrix, candidate role explicit, no absence or uniqueness inference."""
     index={r['evidence_id']:r for r in rows}; idmap=identities['records'];
     targets=spec.get('jobs',[]); competitors=spec.get('competitors',[]); cells=spec.get('cells',[])
@@ -76,7 +76,12 @@ def _competition_matrix(rows, identities, spec, queue, market):
     for c in competitors:
         cid=c.get('id');require(string(cid) and cid not in cs and string(c.get('name')) and c.get('role') in ('direct','adjacent','substitute','unrelated','unknown'),'invalid competitor')
         refs=_ids(c.get('evidence_ids',[]),index,'competitor')
-        require(refs,'competitor needs observation')
+        context=(contexts or {}).get(cid)
+        require(refs or (context and c['role'] in ('adjacent','substitute')),'competitor needs observation')
+        if not refs:
+            require(all(x.get('status')=='unknown' for x in cells if x.get('competitor_id')==cid),
+                    'context has no capability authority')
+            c=dict(c,profile_context_sha256=context,context_only=True)
         canon={idmap[e]['canonical_id'] for e in refs if idmap[e]['eligible'] and idmap[e]['canonical_id']}
         canonical=next(iter(canon)) if len(canon)==1 and all(idmap[e]['canonical_id'] in canon and idmap[e]['eligible'] for e in refs) else None
         if c.get('canonical_id') not in (None,canonical):raise ValueError('competitor canonical identity mismatch')
@@ -319,7 +324,9 @@ def build(report, rows, spec=None, adaptive=None, previous=None):
         for cid in market_landscape['unbound_candidate_ids']:_actions(queue,'profile_without_retained_evidence','/competition/'+cid,'repairable','Research')
         if full_audit['review_queue'] or full_audit['uncertain_groups']:
             _actions(queue,'market_relevance_queue_pending','/competition/research_audit','unknown','Research',detail='Uncertain or pending listings remain in audit; not counted as decision competitors. Reconcile under explicit approval.')
-    competition=_competition_matrix(rows,identity,matrix_spec,queue,report['market'])
+    contexts={x['group_id']:x['context_receipt_sha256'] for x in (full_audit or {}).get('listings',[])
+              if x.get('context_receipt_sha256') and x.get('decision_disposition')=='decision_candidate'}
+    competition=_competition_matrix(rows,identity,matrix_spec,queue,report['market'],contexts=contexts)
     if not market_admission or spec['market_receipt'].get('schema_version')!='market-research-1.10-v1':
         require(not any(c.get('status') not in ('unknown','not_found') or c.get('evidence_ids') or c.get('counter_evidence_ids') for c in matrix_spec.get('cells',[])), 'attributed cells require current typed market receipt')
         require(not spec.get('market_adjudications'),'adjudication requires typed market receipt')

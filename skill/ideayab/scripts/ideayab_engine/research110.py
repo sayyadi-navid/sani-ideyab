@@ -105,6 +105,8 @@ def plan(cfg):
                 'host source needs a realizable host budget')
     if p['budget']['stages'].get('analysis'):
         require(p['budget']['model_seconds'] > 0 and p['budget']['wall_seconds'] >= p['budget']['seconds'] + p['budget']['model_seconds'], 'analysis tranche requires explicit model and wall allowance')
+    if 'refresh' not in p and any((cfg.get('scope_definition') or {}).get(k) or p['query_spec'].get(k) for k in ('substitute_terms','adjacent_terms')):
+        p['scope']['alternative_projection']='profile-context-v1'
     if 'refresh' not in p:p['frontier_scope'] = {**p['query_spec'], **p['scope'], **deepcopy(cfg.get('scope_definition', {}))}
     p['execution_contract'] = execution.validate_route(p, cfg)
     from .discovery_frontier import initial
@@ -1506,6 +1508,7 @@ def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None
         room=meter.receive(probe,response)
         if attestation:
             weight=max(len(handoff.canonical_json(response).encode()),len(handoff.canonical_json(dict(handoff=attestation['evidence'],snapshot=response,slot=attestation['claim']['slot'])).encode()))
+            weight=max(weight,attestation.get('meter',{}).get('wire_bytes',0))
             kept=len(handoff.canonical_json([response,attestation]).encode())
             require(max(weight,kept)<=meter.ceiling(probe),'HOLD: envelope accounting ceiling')
             for k in ('resource_used','resource_offered'):

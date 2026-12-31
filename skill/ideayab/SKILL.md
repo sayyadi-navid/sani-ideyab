@@ -3,9 +3,11 @@ name: ideayab
 description: Use Sani IdeYab to assess an idea, discover opportunities for an audience or review a previous study in Persian or English. Return a scoped plan or an evidence-linked decision draft with gaps and counterevidence.
 ---
 
-# Sani | IdeYab · v1.11.2-rc.1
+# Sani | IdeYab · v1.11.2-rc.2
 
 Start with [the workflow](references/workflow.md). See [setup](INSTALL.md) for CLI and project-local skill paths. In a chat without local tools, use [the chat instructions](references/chat.md). Live validation is ongoing. Treat this preview as an evaluation tool.
+
+[Prerelease](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.2-rc.2) • Product 1.11.2, build 3HANDOFF. Verify the exact distribution and digest in INSTALL.md. This preview grants no authority.
 
 ## Preview first
 

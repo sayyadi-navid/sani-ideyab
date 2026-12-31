@@ -19,7 +19,7 @@ from .durable_checkpoint import (CheckpointCorruption, RecoveryRequired, _read_j
                                   _bytes, _outstanding, _checked_hash)
 from . import __version__, BUILD
 
-POLICY = [__version__, BUILD, snapshots.VERSION, 'verified-head/1', 'review-runtime/1']
+POLICY = [__version__, BUILD, snapshots.VERSION, 'verified-head/1', 'review-runtime/1', 'repair.1']
 MARK = 'indexed-workspace.json'
 INDEX = 'working-index.z'
 MAX_INDEX = 128 << 20

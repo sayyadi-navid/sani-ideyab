@@ -34,7 +34,7 @@ def _project_landscape(entries, rows, jobs, scope, host_observations=(), *, stri
     for e in entries:
         if not e.get('profile') or e['assessment']['role'] not in ROLES:continue
         # An unbound or unresolved profile is an audit lead, never a competitor.
-        if not any(b['listing_id']==e['listing_id'] and b['purpose']!='public_review_text' for b in authority['accepted'].values()):
+        if not (scope.get('alternative_projection')=='profile-context-v1' and e['assessment']['role'] in ('substitute_candidate','adjacent_candidate') and (e.get('pdp_validation') or {}).get('usable') and e.get('profile_receipt_id') and not e.get('identity_only')) and not any(b['listing_id']==e['listing_id'] and b['purpose']!='public_review_text' for b in authority['accepted'].values()):
             continue
         key=(e['market'],e['platform'],e['package'],e['listing_id']) if strict_listing_identity else (e['market'],e['platform'],e['package']);profile=e['profile'];role=ROLES[e['assessment']['role']]
         cid='candidate-'+fingerprint(key)[:20]

@@ -1,93 +1,42 @@
-# نصب و اجرای سانی
+# نصب و آزمون آفلاین · v1.11.2-rc.2
 
-**محدودیت این پیش‌نسخه** فرمان قدیمی `ideayab intake` با خطای `UnboundLocalError` متوقف می‌شود و `tests/smoke.py` در همین گام شکست می‌خورد. برای ارزیابی ورودی ساخت‌یافته از پیش‌نمایش زیر استفاده کنید.
+[English](quickstart.md) · [فایل‌های همین تگ](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.2-rc.2) · [حدود اعتبار](validation.md)
 
-[English](quickstart.md) · [صفحهٔ اصلی](../README.fa.md)
+روی لینوکس با Python 3.12 یا 3.13 و ابزارهای venv و pip آماده، یک پوشهٔ خالی بسازید. هفت پیوست نام‌دار همین انتشار را در آن ذخیره کنید. آرشیوهای خودکار GitHub را جایگزین فایل source.zip نکنید. هش فهرست SHA256SUMS را از مسیر مستقل مطمئن تطبیق دهید. اگر هشی متفاوت بود، ادامه ندهید.
 
-از یک پوشهٔ تازه و محیط مجزای پایتون ۳٫۱۰ یا بالاتر استفاده کنید. یکی از دو روش نصب را انتخاب کنید. پیش از نصب، هش فایل را با فهرست SHA-256 دریافتی از مسیر مورد اعتماد بسنجید. در لینوکس `sha256sum FILE`، در مک `shasum -a 256 FILE` و در پاورشل `Get-FileHash FILE -Algorithm SHA256` مناسب‌اند.
-
-## نصب از آرشیو کد
-
-در پوشه‌ای که `pyproject.toml` دارد کار کنید. موتور هنگام اجرا به کتابخانهٔ استاندارد پایتون متکی است. ساخت از کد به setuptools نسخهٔ ۶۱ یا بالاتر و ابزار ساخت wheel نیاز دارد. نصب عادی ممکن است ابزارها را دریافت کند. برای ساخت آفلاین ابتدا ابزارها را آماده و `--no-index --no-build-isolation` را به فرمان نصب اضافه کنید.
+برچسب انتشار v1.11.2-rc.2 و نام بستهٔ پایتون `1.11.2rc1+repair.2` است. ZIP حاوی Wheel را باز کنید تا علامت + در نام حفظ شود. این دستورها در پوستهٔ Bash با همان نام فایل‌ها، نمونه‌های مصنوعی را آزمایش می‌کنند. دستور market-plan فقط برنامه می‌سازد.
 
 ```sh
-python -m venv .venv
+set -eu
+sha256sum -c sani-ideyab-v1.11.2-rc.2-SHA256SUMS.txt
+python3 -m zipfile -e sani-ideyab-v1.11.2-rc.2-source.zip .
+python3 -m zipfile -e sani-ideyab-v1.11.2-rc.2-wheel.zip .
+python3 -m zipfile -e sani-ideyab-v1.11.2-rc.2-skill.zip .
+echo '6cb2f34c0bd26981033288aa22d052ddfa486db231418d8d8969b585e3ece9a1  ideayab_engine-1.11.2rc1+repair.2-py3-none-any.whl' | sha256sum -c -
+(cd sani-ideyab-v1.11.2-rc.2 && sha256sum -c ../sani-ideyab-v1.11.2-rc.2-files.sha256)
+(cd ideayab && sha256sum -c SHA256SUMS)
+unset PYTHONPATH
+python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install --no-deps .
+python -m pip install --no-index --no-deps ./ideayab_engine-1.11.2rc1+repair.2-py3-none-any.whl
+python -m pip show ideayab-engine
+wheel='ideayab_engine-1.11.2rc1+repair.2-py3-none-any.whl'
+digest='6cb2f34c0bd26981033288aa22d052ddfa486db231418d8d8969b585e3ece9a1'
+root=$(python -I -c 'import sysconfig, pathlib; print(pathlib.Path(sysconfig.get_path("purelib")).resolve())')
+python -I -S ideayab/verify_install.py "$wheel" "$digest" "$root" wheel
+python -I -S ideayab/verify_install.py "$wheel" "$digest" "$(realpath ideayab/scripts)" skill
 ideayab --build-info
-python tests/preview.py
+ideayab host-capabilities
+ideayab sani-wizard --state welcome --locale fa --text-only
+ideayab sani-workflow ideayab/examples/evaluate.json
+ideayab sani-workflow ideayab/examples/discover.json
+ideayab intake ideayab/examples/intake.json
+ideayab market-plan ideayab/examples/config.json
+python sani-ideyab-v1.11.2-rc.2/tests/smoke.py
+python sani-ideyab-v1.11.2-rc.2/tests/preview.py
+python sani-ideyab-v1.11.2-rc.2/tests/repair.py
 ```
 
-در پاورشل ویندوز می‌توانید مستقیماً برنامهٔ داخل محیط را صدا بزنید. این روش پیشنهادی است. ویندوز و نمایش بومی میزبان‌ها در این پیش‌انتشار تأیید نشده‌اند.
+خروجی باید نسخهٔ توزیع بالا، محصول 1.11.2 و ساخت 3HANDOFF را نشان دهد. هر دو نتیجهٔ verify_install باید verified_bytes_and_lookup برابر true داشته باشند. خروجی آمادهٔ پیش‌نمایش، مجوز دریافت نیست. کنترل host-capabilities به تنهایی سلامت مرورگر را اثبات نمی‌کند.
 
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --no-deps .
-.\.venv\Scripts\ideayab.exe --version
-```
-
-## نصب از Wheel
-
-کنار Wheel تأییدشده، در محیط تازه و فعال اجرا کنید. Wheel شامل موتور، فرمان و تصاویر ثابت است. راهنما و مثال‌ها همراه بستهٔ مهارت ارائه می‌شوند.
-
-```sh
-python -m pip install --no-index --no-deps ./ideayab_engine-1.11.2rc1-py3-none-any.whl
-ideayab --build-info
-ideayab sani-wizard --locale fa --state welcome --text-only
-```
-
-نسخهٔ توزیع پایتون طبق PEP 440 برابر `ideayab-engine==1.11.2rc1` است. با `python -m pip show ideayab-engine` آن را بررسی کنید. برای حفظ سازگاری، CLI نسخهٔ موتور `1.11.2` و شناسهٔ ساخت `3HANDOFF` را گزارش می‌کند. نسخهٔ پایدار آتی `1.11.2` بعد از این پیش‌انتشار قرار می‌گیرد.
-
-**آزمون آفلاین** شامل ویزارد، برنامه‌ریزی و ورودی ساخت‌یافته است. دریافت زندهٔ بازار در وضعیت HOLD است. قرارداد انتقال به میزبان معتبر با تب پایدار، سقف قابل اعمال و مجوز نیاز دارد. در نبود این شرایط، پوشش ناقص را اعلام کنید.
-
-[مجوز کد](../LICENSE) · [اطلاعیهٔ تصاویر برند](../NOTICE)
-
-## نخستین تجربهٔ آفلاین
-
-از ریشهٔ کد، ورودی‌های ساختگی زیر را امتحان کنید. در پوشهٔ مهارت مستقل، پیشوند `skill/ideayab/` را از مسیرهای نمونه بردارید.
-
-```sh
-ideayab sani-workflow skill/ideayab/examples/evaluate.json
-ideayab sani-workflow skill/ideayab/examples/discover.json
-ideayab market-plan skill/ideayab/examples/config.json
-```
-
-این مثال موجودی فروشگاه ظرفیت چهار درخواست را بین دو فروشگاه تقسیم می‌کند و هیچ‌یک را نمی‌فرستد. در این طرح نمونه برای نظرها بودجه‌ای رزرو نشده است. پاسخ آماده و هش تأیید صرفاً پیشنهاد اجرای کارند. طرح می‌تواند حاوی عبارت جست‌وجو و شناسه‌های هدف باشد. آن را در مخزن یا گزارش عمومی خطا نگذارید.
-
-## استفاده در محیط‌های گفت‌وگو
-
-| محیط | شروع کار | محدودیت |
-|---|---|---|
-| ChatGPT یا گفت‌وگوی معمولی | [راهنمای گفت‌وگو](../IDEAYAB-CHAT.md) را پیوست کنید و فعلاً فقط طرح بخواهید. | پیوست کردن فایل به‌خودی‌خود ابزار نصب یا اجرا نمی‌کند. |
-| [Codex](https://developers.openai.com/codex/skills) | تمام پوشهٔ `skill/ideayab` را در مسیر تازهٔ `.agents/skills/ideayab/` پروژه کپی و `$ideayab` را درخواست کنید. | شناسایی مهارت و مجوز ترمینال را در همان میزبان بررسی کنید. |
-| [Claude Code](https://code.claude.com/docs/en/skills) | همان پوشه را در مسیر تازهٔ `.claude/skills/ideayab/` پروژه بگذارید. در صورت پشتیبانی `/ideayab` را امتحان کنید. | در گفت‌وگوی معمولی Claude از راهنمای متنی استفاده کنید. |
-
-روی نصب قبلی ننویسید. اگر پایتون وجود ندارد طرح متنی بخواهید. اگر HTML یا تصویر نمایش داده نمی‌شود `--text-only` را انتخاب کنید. مرورگر نیازمند میزبان مجزا، مجاز و مورد اعتماد است. کلاینت موبایل در بسته وجود ندارد.
-
-## دیدن کار متوقف‌شده بدون ارسال
-
-یک کپی خصوصی کامل از فضای کاری متوقف‌شدهٔ schema 5 را انتخاب کنید. هیچ فرایندی نباید هم‌زمان روی آن بنویسد. متغیر `WORK` را برابر مسیر کپی بگذارید. از پوشه‌ای خصوصی بیرون مخزن با نام فایل تازه کار کنید. این نمونه فرض می‌کند بررسی صفحه‌های محصول در صف است.
-
-```sh
-ideayab market-recover --workspace "$WORK"
-ideayab market-estimate "$WORK/market-state.json"
-ideayab market-stage-plan "$WORK/market-state.json" --stage pdp --output next-pdp.json
-ideayab market-stage-verify "$WORK/market-state.json" next-pdp.json
-ideayab sani-wizard --receipt "$WORK/market-report.json" --stage-plan next-pdp.json --text-only
-```
-
-برای کار مجازِ معوق نظرها، `--stage reviews` و نام فایل تازه را در فرمان‌های متناظر جایگزین کنید. اگر مرحله‌ای مجاز نیست، دلیل را گزارش کنید. ابتدا اختلاف هش، تب ازدست‌رفته یا نتیجهٔ نامعلوم را بررسی کنید. برای آماده‌سازی، قفل یا اشاره‌گر را تغییر ندهید و درخواست را دوباره نفرستید.
-
-پس از تأیید صریح همان سقف‌ها و هدف‌ها، `sani-wizard` با `--confirm-plan` و `--choice-output` می‌تواند انتخاب مرتبط با همان وضعیت را ذخیره کند. اجرای جداگانه و مجاز `market-research` به تنظیمات اصلی، همان فضای کاری و `--choice` معتبر نیاز دارد. با تغییر وضعیت دوباره برآورد کنید. [گردش کار و توقف](../skill/ideayab/references/workflow.md) را پیش از هر اجرای واقعی بخوانید.
-
-## بازگشت
-
-برای بازگشت به نصب قبلی از محیط و فضای کاری دست‌نخوردهٔ خودش استفاده کنید. وضعیت جدید را با نسخهٔ قدیمی جایگزین نکنید. مجوز یک نسخه را به اجرای دیگری انتقال ندهید.
-
-## آزمون افزونه
-
-فقط ZIP با پسوند workflow-plugin.zip را در صورت دسترسی از Plugins → Add ZIP file روی وب وارد کنید. در همان حساب و فضا روی موبایل، انتخاب افزونه را جداگانه بررسی کنید. «سانی» باید انتخاب حالت را بخواهد. جملهٔ «برای معلمان ایران در آموزش آنلاین فرصت وب پیدا کن» باید پیش‌نمایش کشف بدهد. هیچ تماس فروشگاهی مجاز نیست. فایل مستقل Skill و Wheel ورودی این پنجره نیستند.
-
-در محیط مجازی جدا، `python tests/preview.py` را از ریشهٔ سورس اجرا کنید. برای بازگشت، محیط قبلی را دوباره فعال کنید. دفتر، نشست و اختیار قبلی را انتقال ندهید. [قرارداد میزبان](../skill/ideayab/references/host-handoff.md)
-
-پیش‌نمایش آفلاین از کتابخانهٔ استاندارد استفاده می‌کند. تولید PDF به PyMuPDF و مرورگر مقیم به Playwright وابسته است. این کتابخانه‌های اختیاری، مرورگر و فونت اضافی همراه بسته نیستند. پیش از استفاده، مجوز و شرایط میزبان را بررسی کنید.
+برای استفادهٔ مستقل از اسکیل، [نصب مهارت](../skill/ideayab/INSTALL.md) را بخوانید. افزونهٔ workflow-plugin.zip جداست و فقط پیش‌نمایش متنی می‌دهد. در نبود ابزار اجرایی [راهنمای گفت‌وگو](../IDEAYAB-CHAT.md) را به کار ببرید. اگر نسخهٔ قبلی دارید، محیط و داده‌های آن را جدا نگه دارید. برای بازگشت، همان محیط معتبر قبلی و نسخهٔ متناظر داده را دوباره انتخاب کنید. مجوز، نشست یا عملیات معلق را منتقل نکنید.

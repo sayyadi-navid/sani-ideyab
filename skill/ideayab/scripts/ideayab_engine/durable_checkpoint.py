@@ -679,6 +679,7 @@ class DurableCheckpointStore:
             if require_current:
                 self._read_pointer(self.current_path,manifest["checkpoint"],"current")
             if not path.exists():
+                sio.mkdir(path.parent)
                 self._immutable(path,data)
             if path.read_bytes()!=data:
                 raise CheckpointCorruption("exported artifact drift")

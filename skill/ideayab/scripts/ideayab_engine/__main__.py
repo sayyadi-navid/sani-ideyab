@@ -132,13 +132,20 @@ def main(argv=None):
     p.add_argument('--build-info',action='version',version=json.dumps(dict(product=__version__,build=BUILD)))
     p.add_argument('--version', action='version', version=__version__)
     sub = p.add_subparsers(dest='cmd', required=True)
+    review=sub.add_parser('product-review',help='Audit private tables and open a new human review')
+    review.add_argument('directory')
+    review.add_argument('--expect-manifest',required=True)
+    review.add_argument('--output',required=True)
     claim=sub.add_parser('market-handoff-claim',help='Burn one existing handoff dispatch slot')
     claim.add_argument('--workspace',required=True)
     claim.add_argument('--preflight',required=True)
+    spend=sub.add_parser('market-handoff-spend',help='Consume one claimed slot before bounded host dispatch')
+    spend.add_argument('--workspace',required=True)
+    spend.add_argument('--grant',required=True)
     wf=sub.add_parser('sani-workflow',help='Private intake only')
     wf.add_argument('input')
     hd=sub.add_parser('handoff-diagnostic',help='W3C one-shot observation only')
-    hd.add_argument('operation',choices=['issue','commit','read'])
+    hd.add_argument('operation',choices=['issue','take','commit','read'])
     hd.add_argument('--workspace',required=True)
     hd.add_argument('--input')
     hp=sub.add_parser('host-capabilities',help='Local facts only, no dispatch or approval')
@@ -400,13 +407,21 @@ def main(argv=None):
         for field in ('output','output_dir','decision_dir','markdown','choice_output'):
             if getattr(args,field,None):
                 sio.checked(getattr(args,field))
+        if args.cmd=='product-review':
+            from .product_review import build
+            write_output(build(args.directory,args.expect_manifest),args.output)
+            return 0
         if args.cmd=='market-handoff-claim':
             from .handoff import claim
             write_output(claim(args.workspace,load(args.preflight)))
             return 0
+        if args.cmd=='market-handoff-spend':
+            from .handoff import spend
+            write_output(spend(args.workspace,load(args.grant)))
+            return 0
         if args.cmd=='sani-workflow':
-            from .workflow_intake import intake
-            write_output(intake(load(args.input)))
+            from .workflow_intake import intake as preview_intake
+            write_output(preview_intake(load(args.input)))
             return 0
         if args.cmd=='handoff-diagnostic':
             from .handoff import diagnostic

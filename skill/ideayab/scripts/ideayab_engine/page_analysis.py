@@ -95,7 +95,7 @@ def schedule_snapshot(report, details):
                     previous_disposition=c['disposition'],attempt=rec and rec['attempt_id'],
                     outcome=rec and rec['status'],reason=rec and rec.get('reason') or c['reason'],
                     duplicate_sightings=max(0,len(e['observations'])-1),
-                    priority=rank(e,plan['frontier_scope']),**note))
+                    priority=list(rank(e,plan['frontier_scope'])),**note))
     lat=sb.latency(report)
     queue=sorted((x for x in lines if x['status'] in ('queued','retry_pending')),
                  key=lambda x:(x['status']!='retry_pending',order.get(x['listing_id'],len(order)),x['listing_id']))

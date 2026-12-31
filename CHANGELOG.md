@@ -1,5 +1,14 @@
 # Changelog · تغییرات
 
+## v1.11.2-rc.2 · Prerelease
+
+- Restore the intake CLI and keep workflow previews separate from authorization.
+- Bind retry capacity to the approved provider, stage and task. Preserve uncertainty for context-only evidence.
+- Compare target-only and mixed-context evidence when reviewing decisions. Keep existing reports immutable.
+- Keep the verified distribution `1.11.2rc1+repair.2` and product 1.11.2 build 3HANDOFF. [Verification and limitations](docs/release-notes.md)
+
+فرمان ورود اصلاح شده است. برنامه، سهم تلاش مجدد و شاهد هر تصمیم جدا کنترل می‌شوند. برای بازبینی تصمیم می‌توان اثر زمینهٔ نامعلوم را مشاهده کرد. این نسخه آزمایشی است.
+
 ## v1.11.2-rc.1 · Prerelease
 
 - Known regression in the legacy intake CLI. See the release notes before use.

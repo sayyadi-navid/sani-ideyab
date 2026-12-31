@@ -553,8 +553,14 @@ def screen(f, listing_id, evidence, *, pdp_validation=None):
             _event(f, "evidence_retained", {"listing_id": listing_id, "record_sha256": digest}, item.get("observed_at"))
             existing.add(digest)
     invalidated = set(prior["invalidated_evidence_hashes"])
-    a = classify(f["scope"], f["nodes"][listing_id]["card"],
-                 [x["record"] for x in f["evidence"][listing_id] if x["sha256"] not in invalidated])
+    retained=[x["record"] for x in f["evidence"][listing_id] if x["sha256"] not in invalidated]
+    if pdp_validation and prior.get("audit_status")=="reinstated" and len(records)==1:
+        # Duplicate observations often differ only in timestamp. They
+        # cannot constitute independent support for a second decision.
+        latest=records[0]
+        same=lambda x: all(x.get(k)==latest.get(k) for k in ("description","name","url","package","version","category"))
+        retained=[x for x in retained if not same(x)]+[latest]
+    a = classify(f["scope"], f["nodes"][listing_id]["card"],retained)
     validations = [r for r in f["profile_validations"][listing_id] if r["profile_sha256"] not in invalidated]
     valid_pdp = bool(validations)
     label, useful = a["classification"], a["usable_evidence"] or valid_pdp

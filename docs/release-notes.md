@@ -1,28 +1,27 @@
-# Sani | IdeYab v1.11.2-rc.1
+# Sani | IdeYab · v1.11.2-rc.2 · Pre-release
 
-**Evaluation prerelease. Live Bazaar acquisition is on HOLD.**
+[English](#english) · [فارسی](#فارسی) · [GitHub](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.2-rc.2)
 
-**Known CLI regression.** The legacy `ideayab intake` subcommand raises `UnboundLocalError`. The existing `tests/smoke.py` check fails at that step. For a structured preview use `sani-workflow` with the new evaluate or discover examples. For an offline proposal use `market-plan` with the config example. These commands cover different tasks. Do not assume the legacy interface works.
+## فارسی
 
-### What's included
+این پیش‌نسخه برای ارزیابی کنترل‌شده است. فرمان `ideayab intake` دوباره از نصب پاک قابل اجراست. ورود ناقص به پرسش‌های لازم هدایت می‌شود. برنامه‌ریزی، دریافت شواهد و تصمیم محصول مراحل جدا هستند. سهم تلاش مجدد به همان منبع، مرحله و کار محدود می‌ماند. بازبینی تصمیم اثر کنار گذاشتن درخواست‌های با زمینهٔ نامعلوم را نشان می‌دهد.
 
-- English and Persian guides, source, standalone skill, a Python 3.10+ wheel and an optional workflow plugin ZIP. Distribution `1.11.2rc1`, product `1.11.2`, build `3HANDOFF`.
-- A trusted host can hand off two stable observations to a local ledger under a time-limited, single-use claim. The host must enforce identity, tab continuity, byte and time limits, access stops and durable consumption. No automatic transfer between hosts. Quarantine unknown actions without replay.
-- Role-aware product comparisons, store-specific reach summaries and evidence-linked decision drafts. Preserve uncertainty and counterevidence. Myket is limited to the public web surface. Missing controls cannot establish completion.
-- The plugin ZIP provides conversational intake and preview only. It supplies no live connection, browser or engine. Native installation and use on personal ChatGPT web and mobile, Codex Desktop and Claude are unverified.
+برچسب انتشار **v1.11.2-rc.2** است. شناسهٔ توزیع پایتون **1.11.2rc1+repair.2** باقی مانده تا بایت‌های آزموده تغییر نکنند. شمارهٔ محصول `1.11.2` و شناسهٔ سازگاری `3HANDOFF` برای تشخیص دقیق ساخت کافی نیستند. فایل Wheel را با نام اصلی از ZIP تک‌فایلی استخراج کنید. [راهنمای نصب](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2-rc.2/docs/quickstart.fa.md)
 
-### What was checked
+در هر یک از پایتون‌های ۳٫۱۲ و ۳٫۱۳ روی لینوکس، ۶۸۱ مورد از ۶۸۱ آزمون مطابق قرارداد جاری و ۵۰۰ مورد از ۶۸۱ آزمون تاریخی بدون تغییر موفق شدند. در آزمون تاریخی ۳۱ شکست و ۱۵۰ خطا ثبت شد. ۱۰۸ آزمون هدفمند در هر دو مفسر گذشتند. تعدادها هم‌پوشانی دارند. نصب بومی میزبان‌ها و ویندوز تأیید نشده‌اند. افزونه فقط پیش‌نمایش است. کامل بودن همهٔ صفحات و نظرها در بازار و مایکت احراز نشده است. ادامه به قابلیت اثبات‌شدهٔ میزبان، مجوز مشخص و شاهد پایان نیاز دارد.
 
-The public wheel passed eight additional offline preview checks. The legacy smoke check remains failed as described above. The candidate passed 82 targeted, 12 diagnostic and 14 additional checks. Historical replay matched 19 successful observations. Those observations are historical. The full 681-test suite was not rerun. A human-readable public W3C control was expanded once in managed Chrome with agent-relayed observations on an intermediate build. The final build reread the receipt. This demonstrates a limited handoff only. There was no new store run or independent proof of store health.
+## English
 
-The public package uses the same Python engine sources. Distribution metadata, public brand documentation, installation instructions, tests and packaging differ. The public wheel has its own digest. Private cases, observations, benchmark data, third-party fonts and environment settings are excluded. Verify the SHA-256 list and install in a fresh environment. Keep private workspaces separate.
+This evaluation build restores installed intake, separates preview from approval, constrains retries to an approved scope and compares target-only evidence with evidence of uncertain context. Use a fresh environment. Keep the original workspace and receipt history for rollback.
 
-[English quickstart](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2-rc.1/docs/quickstart.md) · [شروع سریع فارسی](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2-rc.1/docs/quickstart.fa.md)
+The GitHub tag **v1.11.2-rc.2** labels the distribution **1.11.2rc1+repair.2**. The original wheel is unchanged. Product 1.11.2 and compatibility build 3HANDOFF alone cannot identify it. Extract the single wheel from its ZIP to preserve the plus sign. [Installation](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2-rc.2/docs/quickstart.md)
 
-### راهنمای تصمیم
+Linux Python 3.12 and 3.13 each passed 681/681 current-contract tests and 500/681 unchanged historical tests. The latter had 31 failures and 150 errors per interpreter. All 108 focused tests passed on each. These sets overlap. Native selection on ChatGPT, Codex and Claude, Windows execution and complete live review pagination remain unverified. The workflow plugin previews input only. Myket is limited to authorized public web content. A missing control cannot establish an end. Hold collection without measured host controls, explicit scope and fresh approval. No public release grants permission to contact a source.
 
-این نسخه برای ارزیابی است. فرمان قدیمی `ideayab intake` خطای `UnboundLocalError` دارد و آزمون عمومی قبلی در همین گام شکست می‌خورد. با نمونه‌های جدید، `sani-workflow` برای پیش‌نمایش و `market-plan` برای ساخت طرح آفلاین قابل بررسی هستند. افزونه فقط ورودی و پیش‌نمایش را پوشش می‌دهد. نصب واقعی روی وب و موبایل شخصی، Codex Desktop و Claude تأیید نشده است.
+## Files · فایل‌ها
 
-هشت بررسی پیش‌نمایش روی Wheel عمومی موفق بود و آزمون قدیمی همچنان شکست می‌خورد. ۸۲ آزمون هدفمند، ۱۲ کنترل تشخیصی و ۱۴ آزمون تازهٔ نامزد موفق بودند. ۱۹ مشاهدهٔ تاریخی بازتولید شد. مجموعهٔ کامل ۶۸۱ آزمونی دوباره اجرا نشد. کلیک عمومی W3C در Chrome مدیریت‌شده با واسطهٔ عامل روی ساخت میانی انجام شد. ساخت نهایی همان رسید را خواند. سلامت مسیر بازار اثبات نشده و دریافت زنده در وضعیت HOLD است. نبود کنترل ادامه در وب عمومی مایکت پایان مستند نیست. در محدودیت، چالش یا نتیجهٔ مجهول توقف کنید. نتیجهٔ مجهول را تکرار نکنید.
+[Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2-rc.2/sani-ideyab-v1.11.2-rc.2-skill.zip) · [Wheel ZIP](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2-rc.2/sani-ideyab-v1.11.2-rc.2-wheel.zip) · [Source](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2-rc.2/sani-ideyab-v1.11.2-rc.2-source.zip) · [Workflow preview](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2-rc.2/sani-ideyab-v1.11.2-rc.2-workflow-plugin.zip) · [Notes](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2-rc.2/sani-ideyab-v1.11.2-rc.2-notes.md) · [Source manifest](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2-rc.2/sani-ideyab-v1.11.2-rc.2-files.sha256) · [SHA-256](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2-rc.2/sani-ideyab-v1.11.2-rc.2-SHA256SUMS.txt)
 
-[MIT for software and documentation](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2-rc.1/LICENSE) · [Brand rights](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2-rc.1/NOTICE)
+Inner wheel • `ideayab_engine-1.11.2rc1+repair.2-py3-none-any.whl`
+
+SHA-256 • `6cb2f34c0bd26981033288aa22d052ddfa486db231418d8d8969b585e3ece9a1`

@@ -93,7 +93,16 @@ def _split(receipt, landscape=None):
                 # A frontier label without a current usable profile is not a fresh semantic adjudication.
                 reason='previous_screening_preserved_requires_scope_review'
         if selection and e['package'] not in selection.get('packages',[]):disposition,role,reason='user_excluded',None,'outside_user_selected_scope'
-        if disposition=='decision_candidate' and (not group or not set(group.get('evidence_ids',[])) & retained_ids):
+        # Alternatives can inform the comparison but never become a
+        # target-market witness. Keep the exact profile receipt as context.
+        context_receipt=None
+        if schema5 and scope.get('alternative_projection')=='profile-context-v1' and group and disposition=='decision_candidate' and role in ('substitute','adjacent') and prof:
+            matching=[rec for rec in receipt['receipts'] if rec['task']['id']==e.get('profile_receipt_id')
+                      and rec['task'].get('listing_id')==lid and rec['status']=='ok'
+                      and (rec.get('pdp_validation') or {}).get('profile')==prof and
+                      (rec.get('pdp_validation') or {}).get('usable') and prof.get('url')==e.get('url')]
+            if len(matching)==1:context_receipt=fingerprint(matching[0])
+        if disposition=='decision_candidate' and not context_receipt and (not group or not set(group.get('evidence_ids',[])) & retained_ids):
             disposition,role,reason='uncertain',None,'profile_has_no_retained_evidence_binding'
         # Exact description fragment must be present in the retained row for
         # this listing, not a generic group-level evidence match.
@@ -136,7 +145,7 @@ def _split(receipt, landscape=None):
               'source_status':'access_restricted' if e.get('provider') in blocked else 'unavailable' if e.get('provider') in unavailable else 'not_marked_blocked_or_unavailable',
               'disposition':state.get('disposition') or (e.get('disposition') or {}).get('status') if isinstance(e.get('disposition'),dict) else state.get('disposition') or e.get('disposition'),
               'frontier_reason':state.get('reason'),'prior_assessment':deepcopy(old),
-              'decision_disposition':disposition,'decision_role':role,'decision_reason':reason,'relevance_assessment':a,
+              **({'context_receipt_sha256':context_receipt} if context_receipt else {}),'decision_disposition':disposition,'decision_role':role,'decision_reason':reason,'relevance_assessment':a,
               'relevance_independently_verified':False,'scope_concept_links':concept_links,'scope_evidence_ids':deepcopy(group.get('evidence_ids',[])) if group else [],
               'provenance':{'observation_count':len(obs),'observations_sha256':fingerprint(obs),
                             'task_ids':list(dict.fromkeys(o.get('task_id') for o in obs if o.get('task_id'))),

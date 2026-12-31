@@ -514,6 +514,10 @@ def validate(store, package, html, *, expected_url, observed_url, http_status,
             script_count += 1
             pointer = f"script[{index}]"
             blob = subject.decode(script, pointer)
+            if isinstance(blob,dict) and blob.get("@type")=="ItemList":
+                # Retain provenance of a non-subject. It cannot bind or authorize a PDP.
+                result["observed_identity"]["payload_identities"].append(
+                    {"path":pointer+"$.itemListElement","related":True,"kind":"non_subject"})
             for item, path, parents in subject.subjects(blob, pointer + "$"):
                 identities = subject.atoms(store, item, path, parents)
                 result["observed_identity"]["payload_identities"].extend(

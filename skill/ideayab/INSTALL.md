@@ -1,42 +1,24 @@
-# Use the standalone skill · راه‌اندازی مهارت مستقل
+# Sani | راه‌اندازی مهارت مستقل • v1.11.2-rc.2
 
-**Known regression in this prerelease.** The legacy command `ideayab intake` raises `UnboundLocalError` and `tests/smoke.py` fails there. Use the structured preview examples below for evaluation. Keep the legacy check separate.
+[Downloads • دریافت](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.2-rc.2) · [Linux](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2-rc.2/docs/quickstart.md) · [راهنمای کامل](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2-rc.2/docs/quickstart.fa.md)
 
-**محدودیت این پیش‌نسخه** فرمان قدیمی `ideayab intake` با خطای `UnboundLocalError` متوقف می‌شود و `tests/smoke.py` در همین گام شکست می‌خورد. برای ارزیابی ورودی ساخت‌یافته از پیش‌نمایش زیر استفاده کنید.
+Verify the named skill ZIP using a trusted release digest before extracting it. Keep the complete ideayab folder. From the folder containing this file on Linux, try the offline entry point with Python 3.12 or 3.13 in a clean environment without PYTHONPATH.
 
-**v1.11.2-rc.1** · Python 3.10+
-
-Keep this directory intact. Verify the ZIP against a trusted SHA-256 digest first. From the extracted `ideayab` folder, `sha256sum -c SHA256SUMS` checks individual files on systems with GNU coreutils. A list stored beside the files cannot by itself authenticate the publisher.
-
-In a new project, install this directory as `.agents/skills/ideayab/` for Codex or `.claude/skills/ideayab/` for Claude Code where the installed version supports that location. Ask for `$ideayab` or `/ideayab` as appropriate. In ChatGPT or plain Claude chat, attach [the text guide](references/chat.md). These paths and commands depend on the host. Native display and tool access have not been verified.
-
-Try this offline from the folder containing `SKILL.md`. A wheel is optional for this path.
+هش فایل ZIP را با مرجع مطمئن تطبیق دهید. پوشهٔ ideayab را کامل نگه دارید و از محل همین فایل، نمونهٔ آفلاین را در محیط تمیز لینوکس اجرا کنید.
 
 ```sh
+set -eu
+unset PYTHONPATH
+sha256sum -c SHA256SUMS
 cd scripts
-python -m ideayab_engine --build-info
-python -m ideayab_engine sani-wizard --state welcome --locale fa --text-only
-python -m ideayab_engine sani-workflow ../examples/evaluate.json
-python -m ideayab_engine market-plan ../examples/config.json
+python3 -B -m ideayab_engine --build-info
+python3 -B -m ideayab_engine intake ../examples/intake.json
+python3 -B -m ideayab_engine sani-workflow ../examples/evaluate.json
+python3 -B -m ideayab_engine market-plan ../examples/config.json
 ```
 
-For an installed command instead, use a fresh virtual environment and the exact verified wheel.
+Where supported, place ideayab in a new project's `.agents/skills/` for Codex or `.claude/skills/` for Claude Code. Confirm that your host actually lists the skill before selecting it. A chat without execution tools can use [the text guide](references/chat.md). The optional workflow plugin handles intake only. Native activation is unverified.
 
-```sh
-python -m pip install --no-index --no-deps ./ideayab_engine-1.11.2rc1-py3-none-any.whl
-ideayab --build-info
-```
+The optional wheel is `ideayab_engine-1.11.2rc1+repair.2-py3-none-any.whl` inside the wheel ZIP. Keep this filename when using verify_install.py. Its SHA-256 is `6cb2f34c0bd26981033288aa22d052ddfa486db231418d8d8969b585e3ece9a1`. Confirm it through a trusted channel. Product 1.11.2 and build 3HANDOFF alone are insufficient.
 
-The intake and config examples model a fictional stock counter. They contain no market results. See [workflow](references/workflow.md) before any action.
-
-ابتدا هش ZIP را با مرجع معتبر بسنجید. پوشهٔ کامل مهارت را در مسیر پشتیبانی‌شدهٔ میزبان قرار دهید و روی نصب قبلی ننویسید. چهار فرمان نخست نمونهٔ ساختگی را بدون تماس با فروشگاه بررسی می‌کنند. برای مرورگر و هر اقدام بیرونی مجوز جدا لازم است. در گفت‌وگوی عادی فایل [راهنمای متنی](references/chat.md) را پیوست کنید. نمایش بومی میزبان‌ها تأیید نشده است.
-
-The Python distribution is `ideayab-engine==1.11.2rc1` (PEP 440). Confirm it with `python -m pip show ideayab-engine`. The CLI keeps engine version `1.11.2` and build `3HANDOFF` for compatibility. A future stable `1.11.2` sorts after this candidate.
-
-**Offline evaluation.** Use the text wizard, planning and workflow examples below. Bazaar live collection is on HOLD. The included integration contract requires a trusted host with a retained tab, independently enforceable limits and an approved plan. Without it, report partial coverage.
-
-نسخهٔ توزیع پایتون طبق PEP 440 برابر `ideayab-engine==1.11.2rc1` است. با `python -m pip show ideayab-engine` آن را بررسی کنید. برای حفظ سازگاری، CLI نسخهٔ موتور `1.11.2` و شناسهٔ ساخت `3HANDOFF` را گزارش می‌کند. نسخهٔ پایدار آتی `1.11.2` بعد از این پیش‌انتشار قرار می‌گیرد.
-
-**آزمون آفلاین** شامل ویزارد، برنامه‌ریزی و ورودی ساخت‌یافته است. دریافت زندهٔ بازار در وضعیت HOLD است. قرارداد انتقال به میزبان معتبر با تب پایدار، سقف قابل اعمال و مجوز نیاز دارد. در نبود این شرایط، پوشش ناقص را اعلام کنید.
-
-[MIT](LICENSE) · [Brand image notice | اطلاعیهٔ تصاویر برند](NOTICE)
+انتخاب بومی در هر میزبان نیاز به بررسی مستقل دارد. در نبود ابزار، [راهنمای متنی](references/chat.md) در دسترس است. نسخهٔ پایتون `1.11.2rc1+repair.2` با برچسب انتشار متفاوت است. پیش‌نمایش مجوز تماس نیست. کد و اسناد تحت مجوز MIT هستند. حقوق تصاویر در [NOTICE](NOTICE) آمده است.

@@ -99,7 +99,10 @@ def unresolved(s):
             waiting[t['provider']]=r
         elif r['status']=='ok' and (not r.get('route_gate') or (
                 r['route_gate']['verified_by'] and not r['route_gate']['halted'])):
-            waiting.pop(t['provider'],None)
+            pending=waiting.get(t['provider'])
+            if (pending and t.get('listing_id') and pending['task'].get('listing_id')
+                    and pending['task']['listing_id']!=t['listing_id']):
+                waiting.pop(t['provider'],None)
     return waiting
 
 

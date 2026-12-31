@@ -87,7 +87,7 @@ def initial_budget(plan, cfg):
         b = validate_budget(cfg['budget'])
     elif mode == 'locked_benchmark':
         b = validate_budget({'requests': 150, 'seconds': 900, 'records': 600,
-             'stages': {'discovery': 40, 'profile': 50, 'exploration': 15, 'review': 40},
+             'stages': {'discovery': 40, 'profile': 90, 'exploration': 15, 'review': 0},
              'per_provider': {'bazaar': 75, 'myket': 75}, 'retry_reserve': 5})
     else:
         # A first tranche buys bounded discovery only. It scales with explicit
@@ -336,12 +336,22 @@ def proposal(state, entries, pending, selection=None):
         # Price the exact prefix the stage/provider counters can actually serve.
         left=Counter(delta['stages']);source=Counter(delta['per_provider'])
         selected=[]
+        # A cooldown is an exact second attempt, never a base visit.
+        slots=retry
         for t in candidates:
+            if task_state(state,t).get('state')!='cooldown':continue
+            stage=t['stage'];store=t['provider']
+            if slots and left[stage]>0 and source[store]>0:
+                selected.append(t['listing_id'])
+                slots-=1;source[store]-=1
+        for t in candidates:
+            if task_state(state,t).get('state')=='cooldown':continue
             stage=t['stage'];store=t['provider']
             if left[stage]>0 and source[store]>0:
                 selected.append(t['listing_id'])
                 left[stage]-=1;source[store]-=1
         require(selected,'no authorized PDP target fits these counters')
+        obj['expected_kpi']['pdp_attempt_upper_bound']=len(selected)
         obj['pdp_scope']=dict(eligible_now=len(candidates),tranche_targets=selected,
                 no_implied_approval=True,review_source='same_public_page',record_slots_per_page=unit,
                 pending_after_if_all_succeed=len(candidates)-len(selected))

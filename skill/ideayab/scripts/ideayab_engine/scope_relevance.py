@@ -536,6 +536,28 @@ def _assertions(record,jobs,roles,scope):
         operator_problem,other_actor=actor_conflict(words,v,o,role) if v and o else (None,None)
         context=proposition(words,v,o) if v and o else None
         attachment=operator_relation(words,v,o,role,mode)
+        # A vocative followed by an imperative, a coordinated verb sharing
+        # its subject or an impersonal self-service tool. Do not infer
+        # delegated access, permissions or commercial actors from this rule.
+        if v and o and role and role[2] and not (denied or info or conflict or instruction or operator_problem or context):
+            a,b=role[2][1:];verb=v[1]
+            if attachment=='beneficiary_or_object' and a<=2 and b==verb and words[0]=='for' and ',' in text[spans[b-1].end():spans[b].start()] and not re.search(r'\b(by|only|must|may|admin|manager|staff)\b',normalized):
+                attachment=None
+            if attachment=='actor_unproven' and (words[b:verb]==('teams',) or
+                  (verb>b and words[verb-1]=='and' and words[b] in ('download','install','open') and
+                   not set(words[b:verb]) & {'by','for','only','they','can','may','must','administrator','operator','staff'})):
+                attachment=None
+            # Nominal self-service or collective workflow. Restrict the
+            # relation to the same proposition, independent of domain.
+            if (attachment in ('actor_unproven','beneficiary_or_object') and role[1] in ('personal','household','family')
+                  and not re.search(r'(^| )(توسط|فقط|حسابدار|کارمند|مدیر|بانک|شرکت|اپراتور|کارشناس|مسئول|برای دیگران|دیگران|مشتری|مشتریان|کودکان|کارفرما|والدین|مجاز|فروشگاه|سازمان|پشتیبان)( |$)',normalized)
+                  and ((b<=min(verb,o[1]) and (words[b:min(verb,o[1])] in (('برای',),(),('و',)) or (words[b:b+1]==('برای',) and len(words[b:min(verb,o[1])])==2 and words[b+1] in ACTIONS['record'])) and
+                        (any(w in words[:b] for w in ('ابزار','برنامه','اپ','اپلیکیشن','حسابداری','سامانه')) or
+                         ('مشترک' in words and 'خصوصی' in words)))
+                       or (a==o[2] and words[0] in ('سامانه','ابزار','برنامه','اپ') and 'برای' in words[b:b+2] and
+                           words[b+1:b+2] and words[b+1] in AUDIENCES[role[1]]) or (a in (o[2],o[2]+1) and verb==0 and 'مشترک' in words and 'خصوصی' in words and words[b:b+1]==('و',)))):
+                attachment=None
+                mode='personal_workflow'
         # Keep explicit denials negative, while a beneficiary is never
         # credited with someone else's action.
         context=operator_problem or (context if context=='denial' else attachment or context)

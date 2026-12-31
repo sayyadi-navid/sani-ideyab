@@ -126,12 +126,31 @@ def subjects(node, path="$", parents=()):
         types = type_names(node, path)
         if types & APP_TYPES:
             context(node, path)
-            if types - APP_TYPES:
+            if types - APP_TYPES - {"Thing"}:
                 raise Unresolved("ambiguous_application_type", path)
             yield node, path, parents
         elif "mainEntity" in node and (not types or types <= {"WebPage","ItemPage","WebSite"}):
             context(node, path)
             yield from subjects(node["mainEntity"], path + ".mainEntity", parents + ((node, path),))
+        elif "@graph" in node and set(node)<={"@graph","@context"}:
+            # Only one inline mainEntity in a closed graph. Never follow a reference.
+            context({k:v for k,v in node.items() if k!="@graph"},path)
+            graph=node["@graph"]
+            if not isinstance(graph,list) or not all(type(x) is dict for x in graph):
+                raise Unresolved("unsupported_jsonld_graph",path)
+            pages=[]
+            for i,child in enumerate(graph):
+                kind=type_names(child,path)
+                if kind=={"WebSite"} and set(child)<={"@type","url","name","@context"}:
+                    context(child,path)
+                    continue
+                if kind not in ({"WebPage"},{"ItemPage"}) or not isinstance(child.get("mainEntity"),dict):
+                    raise Unresolved("unsupported_jsonld_graph",path)
+                pages.append((i,child))
+            if len(pages)!=1:
+                raise Unresolved("ambiguous_graph",path)
+            i,child=pages[0]
+            yield from subjects(child,f"{path}.@graph[{i}]",parents)
         elif "@graph" in node or "@included" in node:
             raise Unresolved("unsupported_jsonld_graph", path)
         elif not types and any(_slot(k) for k in node):

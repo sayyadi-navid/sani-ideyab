@@ -1,93 +1,42 @@
-# Install & run Sani
+# Offline quickstart · v1.11.2-rc.2
 
-**Known regression in this prerelease.** The legacy command `ideayab intake` raises `UnboundLocalError` and `tests/smoke.py` fails there. Use the structured preview examples below for evaluation. Keep the legacy check separate.
+[فارسی](quickstart.fa.md) · [Release downloads](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.2-rc.2) · [Validation](validation.md)
 
-[راهنمای فارسی](quickstart.fa.md) · [Home](../README.md)
+Use Linux with Python 3.12 or 3.13, venv and pip available. Save all seven named release assets into an empty directory. Use the named source ZIP for these commands. GitHub also generates archives with other root names. Verify the SHA256SUMS file against a digest received independently from a trusted maintainer. Stop on any mismatch.
 
-Use a fresh directory and a virtual environment with Python 3.10 or later. Pick one installation route. Avoid sharing a workspace between versions. Compare the download with the published SHA-256 list from a trusted source before installation. On Linux use `sha256sum FILE`, on macOS `shasum -a 256 FILE` and in PowerShell `Get-FileHash FILE -Algorithm SHA256`.
-
-## From a source archive
-
-Work from the directory containing `pyproject.toml`. The engine uses the standard library at runtime. Source builds require setuptools 61 or later and wheel support. Pip's isolated build may download these. For an offline source build, provision the tools in advance and add `--no-index --no-build-isolation` to the install command.
+The GitHub tag v1.11.2-rc.2 identifies distribution `1.11.2rc1+repair.2`. Extract the original wheel filename with its plus sign before installation. In Bash run the following local checks with the synthetic inputs. The plan command makes no store requests.
 
 ```sh
-python -m venv .venv
+set -eu
+sha256sum -c sani-ideyab-v1.11.2-rc.2-SHA256SUMS.txt
+python3 -m zipfile -e sani-ideyab-v1.11.2-rc.2-source.zip .
+python3 -m zipfile -e sani-ideyab-v1.11.2-rc.2-wheel.zip .
+python3 -m zipfile -e sani-ideyab-v1.11.2-rc.2-skill.zip .
+echo '6cb2f34c0bd26981033288aa22d052ddfa486db231418d8d8969b585e3ece9a1  ideayab_engine-1.11.2rc1+repair.2-py3-none-any.whl' | sha256sum -c -
+(cd sani-ideyab-v1.11.2-rc.2 && sha256sum -c ../sani-ideyab-v1.11.2-rc.2-files.sha256)
+(cd ideayab && sha256sum -c SHA256SUMS)
+unset PYTHONPATH
+python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install --no-deps .
+python -m pip install --no-index --no-deps ./ideayab_engine-1.11.2rc1+repair.2-py3-none-any.whl
+python -m pip show ideayab-engine
+wheel='ideayab_engine-1.11.2rc1+repair.2-py3-none-any.whl'
+digest='6cb2f34c0bd26981033288aa22d052ddfa486db231418d8d8969b585e3ece9a1'
+root=$(python -I -c 'import sysconfig, pathlib; print(pathlib.Path(sysconfig.get_path("purelib")).resolve())')
+python -I -S ideayab/verify_install.py "$wheel" "$digest" "$root" wheel
+python -I -S ideayab/verify_install.py "$wheel" "$digest" "$(realpath ideayab/scripts)" skill
 ideayab --build-info
-python tests/preview.py
+ideayab host-capabilities
+ideayab sani-wizard --state welcome --locale en --text-only
+ideayab sani-workflow ideayab/examples/evaluate.json
+ideayab sani-workflow ideayab/examples/discover.json
+ideayab intake ideayab/examples/intake.json
+ideayab market-plan ideayab/examples/config.json
+python sani-ideyab-v1.11.2-rc.2/tests/smoke.py
+python sani-ideyab-v1.11.2-rc.2/tests/preview.py
+python sani-ideyab-v1.11.2-rc.2/tests/repair.py
 ```
 
-In Windows PowerShell you can invoke the environment directly. This is a suggested setup. Windows and native host presentation have not been verified for this preview.
+Expect the distribution version above, product 1.11.2, build 3HANDOFF and verified_bytes_and_lookup equal to true for each verification. A ready preview grants no authority. A capabilities listing alone cannot certify browser health.
 
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --no-deps .
-.\.venv\Scripts\ideayab.exe --version
-```
-
-## From the evaluation wheel
-
-Run inside a fresh activated environment beside the verified wheel. The wheel includes the CLI and static assets. Skill instructions and examples ship separately.
-
-```sh
-python -m pip install --no-index --no-deps ./ideayab_engine-1.11.2rc1-py3-none-any.whl
-ideayab --build-info
-ideayab sani-wizard --locale fa --state welcome --text-only
-```
-
-The Python distribution is `ideayab-engine==1.11.2rc1` (PEP 440). Confirm it with `python -m pip show ideayab-engine`. The CLI keeps engine version `1.11.2` and build `3HANDOFF` for compatibility. A future stable `1.11.2` sorts after this candidate.
-
-**Offline evaluation.** Use the text wizard, planning and workflow examples below. Bazaar live collection is on HOLD. The included integration contract requires a trusted host with a retained tab, independently enforceable limits and an approved plan. Without it, report partial coverage.
-
-[Code license](../LICENSE) · [Brand notice](../NOTICE)
-
-## First interaction
-
-From the source root, use these synthetic inputs. In the standalone skill folder, omit `skill/ideayab/` from the example paths.
-
-```sh
-ideayab sani-workflow skill/ideayab/examples/evaluate.json
-ideayab sani-workflow skill/ideayab/examples/discover.json
-ideayab market-plan skill/ideayab/examples/config.json
-```
-
-The inventory example budgets four possible requests across two stores and makes zero. It intentionally reserves no review stage. A ready intake and an approval digest are a proposal. Private plans can include terms, limits and target identifiers. Keep them out of issues and version control.
-
-## Chat and agent environments
-
-| Environment | Start | Limit |
-|---|---|---|
-| ChatGPT or ordinary web chat | Attach [IDEAYAB-CHAT.md](../IDEAYAB-CHAT.md) and ask for a plan only. | No execution or installation follows from an attachment. |
-| [Codex](https://developers.openai.com/codex/skills) | Copy the entire `skill/ideayab` directory to a new `.agents/skills/ideayab/` under the project. Request `$ideayab`. | Check current skill discovery and shell permissions. |
-| [Claude Code](https://code.claude.com/docs/en/skills) | Copy that directory to a new `.claude/skills/ideayab/` in the project. Try `/ideayab` where supported. | Regular Claude chat can use the chat instructions. |
-
-Use a new destination. Do not overwrite an existing skill or assume an installed agent has a particular UI, network access or a retained browser tab. If Python is unavailable, request a text plan. If HTML or the mascot is unavailable, use `--text-only`. A browser integration requires a separately provided, approved, isolated host. No mobile client is included.
-
-## Inspect a paused project without dispatch
-
-Use a private copy of a paused schema 5 workspace with no active writer. Set `WORK` to that copy. Work from a private directory outside the checkout and choose new filenames. The planning example assumes pending product pages. An ineligible stage should be reported as unavailable.
-
-```sh
-ideayab market-recover --workspace "$WORK"
-ideayab market-estimate "$WORK/market-state.json"
-ideayab market-stage-plan "$WORK/market-state.json" --stage pdp --output next-pdp.json
-ideayab market-stage-verify "$WORK/market-state.json" next-pdp.json
-ideayab sani-wizard --receipt "$WORK/market-report.json" --stage-plan next-pdp.json --text-only
-```
-
-For a pending public review action, substitute `--stage reviews` and a fresh plan filename throughout. An unverified plan, a mismatched checkpoint, a lost tab or an unknown attempt must be investigated first. Do not repair pointers, clear locks or retry as part of preparation.
-
-After the operator explicitly accepts the exact limits and targets, `sani-wizard` can save a checkpoint-bound choice with `--confirm-plan` and `--choice-output`. Only the separately authorized `market-research` command with the original configuration, workspace and matching `--choice` can act on it. Re-estimate when the state changes. Consult [the workflow](../skill/ideayab/references/workflow.md) for the evidence and stopping rules.
-
-## Roll back
-
-Return to the previous isolated environment and its untouched workspace. Never overwrite a newer checkpoint with an older state or reuse an approval across versions. Keep project data outside the source directory.
-
-## Preview plugin
-
-Where available on ChatGPT web, open Plugins → Add ZIP file and select only the archive ending in workflow-plugin.zip. Check mobile selection separately in the same account and workspace. Ask “Sani” for a mode choice or “Discover web opportunities in education for teachers in Iran” for a complete preview. Expect no store access. The plugin does not run Python. Account support remains unverified.
-
-From the source root in the new environment run `python tests/preview.py`. To roll back, reactivate the previous environment. Never transfer grants or browser state. Read [the host contract](../skill/ideayab/references/host-handoff.md).
-
-The offline preview uses the standard library. Optional PDF rendering imports PyMuPDF. A resident browser integration imports Playwright. Neither dependency, any browser executable nor additional fonts are bundled. Review licensing and host controls before choosing those optional features. This package does not enable live marketplace access.
+See [standalone setup](../skill/ideayab/INSTALL.md) for the skill. The separate workflow-plugin ZIP is text-only. Use the [chat guide](../IDEAYAB-CHAT.md) when no runtime is available. Keep previous installations and data separate. Roll back by selecting the prior verified environment and matching snapshot. Do not transfer authority, sessions or pending operations.

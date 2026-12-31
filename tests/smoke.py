@@ -22,7 +22,7 @@ def require(condition):
 
 if __name__ == "__main__":
     examples = Path(__file__).resolve().parents[1] / "skill" / "ideayab" / "examples"
-    require(version("ideayab-engine") == "1.11.2rc1")
+    require(version("ideayab-engine") == "1.11.2rc1+repair.2")
     require(cli("--build-info") == {"product": "1.11.2", "build": "3HANDOFF"})
     for locale, direction in (("fa", "rtl"), ("en", "ltr")):
         greeting = cli("sani-wizard", "--state", "welcome", "--locale", locale, "--text-only")

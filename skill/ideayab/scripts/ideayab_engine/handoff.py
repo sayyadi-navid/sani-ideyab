@@ -9,8 +9,8 @@ from . import staged_budget as sb, portable
 from .execution import require
 from .models import fingerprint as fp, canonical_json
 
-VERSION = 'host-evidence-handoff/1'
-SIGNALS = (*portable.NEEDED, 'visible_control', 'stable_pair', 'byte_limit', 'row_limit', 'stop', 'single_use')
+VERSION = 'host-evidence-handoff/2'
+SIGNALS = (*portable.NEEDED, 'visible_control', 'stable_pair', 'byte_limit', 'row_limit', 'stop', 'single_use', 'wire_limit', 'bounded_requests')
 URL = 'https://www.w3.org/WAI/ARIA/apg/patterns/accordion/examples/accordion/'
 CONTROL = 'accordion2id'
 
@@ -59,13 +59,13 @@ def command(s):
     prior=previous[1] if previous else before['previous_dom_sha256']
     require(t['page_action']=='open' or (prior and t['session']==h['sessions'][lid]),
             'no continuous evidence')
-    return bind(dict(schema=VERSION,host=h['host'],probe=fp(h),plan=before['plan_sha256'],
+    return bind(dict(schema=VERSION,host=h['host'],probe=fp(h),proof=h['proof'],plan=before['plan_sha256'],
         checkpoint=sb.state_hash(s),attempt=r['attempt_id'],task=t['id'],permit=fp(r['execution_permit']),
         source=t['provider'],subject=lid,version=t['target_profile_version'],
         role=sel['review_set']['pages'][lid]['role'],session=h['sessions'][lid],url=t['target_url'],
         previous=prior,prior_receipt=t['prior_sha256'],action=t['page_action'],
         control=None if t['page_action']=='open' else t['visible_control'],
-        started=r['started_at'],deadline=before['deadline'],budget=dict(calls=1,retry=0,
+        started=r['started_at'],deadline=before['deadline'],budget=dict(calls=1,retry=0,wire_requests=1,
         seconds=r['max_seconds'],wall_seconds=r['max_wall_seconds'],records=r['max_records'],
         bytes=meter.ceiling(r),resources=meter.reservation(r))))
 
@@ -107,7 +107,14 @@ def admit(s,body,root):
     marker=read(_marker(root,c))
     require(marker['command']==c['command_sha256'] and marker['slot']==body.get('slot') and
             rc.instant(marker['claimed'])<=rc.instant(body['handoff']['dispatch']),'missing or revoked dispatch')
-    require(set(body)=={'handoff','snapshot','slot'} and len(canonical_json(body).encode())<=c['budget']['bytes'],
+    live=s['plan']['scope']['dataset']!='synthetic'
+    metered=live or 'meter' in body
+    extra={}
+    if metered:
+        spent=read(dispatch_path(root,c))
+        check_meter(c,marker,spent,body['meter'],body['handoff'])
+        extra=dict(spent=spent,meter=body['meter'])
+    require(set(body)==({'handoff','snapshot','slot','meter'} if metered else {'handoff','snapshot','slot'}) and len(canonical_json(body).encode())<=c['budget']['bytes'],
             'HOLD: envelope missing or exceeds bound')
     x=body['handoff']
     digest=pair(dict(c,started=rc.instant(c['started']).isoformat(),deadline=rc.instant(c['deadline']).isoformat()),
@@ -134,7 +141,7 @@ def admit(s,body,root):
                    max_tool_calls=1,max_seconds=r['max_seconds'],max_wall_seconds=r['max_wall_seconds'])
         result=frame.response(grant,data,previous_ok(s['receipts'],t),r['started_at'])
     require(len(canonical_json(result).encode())<=c['budget']['bytes'],'receipt exceeds bound')
-    return result,dict(schema=VERSION,proof=fp(body),claim=marker,probe=c['probe'],evidence=x,
+    return result,dict(schema=VERSION,proof=fp(body),**extra,claim=marker,probe=c['probe'],evidence=x,
                        provenance='host_attested',command_sha256=c['command_sha256'])
 
 def ms():
@@ -166,11 +173,22 @@ def diagnostic(root,op,v):
         return c
     c=read(issued)
     require(bind({k:x for k,x in c.items() if k!='command_sha256'})==c,'damaged grant')
+    taken=root/'taken.json'
+    if op=='take':
+        require(c['schema']==VERSION and not saved.exists() and fp(v)==c['previous']
+                and c['started']<=ms()<c['deadline'],'not an active diagnostic')
+        fence=dict(command=c['command_sha256'],taken_ms=ms())
+        publish(taken,fence)
+        require(ms()<c['deadline'],'expired diagnostic')
+        return fence
     if saved.exists():
         row=read(saved)
         require(row['command']==c and fp(row['event'])==row['event_digest'] and
                 (op=='read' or fp(v)==row['event_digest']),'conflicting replay')
         if row['status']=='observed':
+            if c['schema']==VERSION:
+                require(row['fence']==read(taken) and row['fence']['command']==c['command_sha256']
+                        and row['fence']['taken_ms']<=row['event']['handoff']['dispatch'],'missing fence')
             digest=pair(c,row['event']['handoff'],row['committed_ms'])
             require(fp(row['event']['before'])==c['previous'] and
                     fp(row['event']['states'])==fp([[True,True,False,True,True]]*2)
@@ -178,6 +196,9 @@ def diagnostic(root,op,v):
         return row
     require(op=='commit' and type(v) is dict,'pending; no replay')
     try:
+        fence=read(taken) if taken.exists() else {}
+        require(c['schema']==VERSION and fence.get('command')==c['command_sha256']
+                and fence['taken_ms']<=v['handoff']['dispatch'],'missing diagnostic fence')
         require(set(v)=={'handoff','states','before'} and len(canonical_json(v).encode())<=8192
                 and fp(v['before'])==c['previous'],'changed prior')
         digest=pair(c,v['handoff'],ms())
@@ -187,7 +208,7 @@ def diagnostic(root,op,v):
     except (ValueError,TypeError,KeyError,IndexError,AttributeError):
         status='quarantined'
         v={'invalid_sha256':fp(v)}
-    row=dict(command=c,status=status,event=v,event_digest=fp(v),committed_ms=ms(),replay=False,
+    row=dict(command=c,status=status,event=v,fence=fence,event_digest=fp(v),committed_ms=ms(),replay=False,
              market_authority=False,route_health=False,provenance='agent_relayed_AX')
     publish(saved,row)
     return read(saved)
@@ -253,6 +274,62 @@ def check_record(row,b):
         f=data['frame']
         raw=dict(observation=[f['header'],f['sha256']],snapshot=f['items'],dispatch_at=x['dispatch'])
         digest=frame.digest(f['header'][:11])
+    extra={}
+    if 'meter' in proof or not data['synthetic']:
+        m=proof['meter']
+        spent=proof['spent']
+        check_meter(spent['single_action'],claim,spent,m,x)
+        require(m['wire_bytes']<=row['resource_used']['receive_bytes'] and
+                spent['single_action']['attempt']==row['attempt_id'],'meter lineage changed')
+        extra['meter']=m
     require([v['digest'] for v in x['reads']]==[digest,digest] and
             x['dispatch']<=x['reads'][0]['at']<x['reads'][1]['at']
-            and fp(dict(snapshot=raw,handoff=x,slot=claim['slot']))==proof['proof'],'changed or unstable host evidence')
+            and fp(dict(snapshot=raw,handoff=x,slot=claim['slot'],**extra))==proof['proof'],'changed or unstable host evidence')
+
+
+def dispatch_path(root,c):
+    return secure_io.checked(root)/('host-dispatch-'+fp([VERSION,c['attempt']])+'.json')
+
+
+def spend(root,grant):
+    """One durable dispatch fence. Loss after publication burns the right to send."""
+    from .research110 import workspace_lock, vh
+    from .durable_checkpoint import DurableCheckpointStore
+    root=secure_io.checked(root)
+    with workspace_lock(root):
+        s=vh.open_state(DurableCheckpointStore(root/'checkpoints'))
+        require(s.get('inflight') and s['inflight']['execution_kind']=='host_reserved'
+                and policy(s['research110']['batches'][-1]),'no current host handoff')
+        c=command(s)
+        marker=read(_marker(root,c))
+        expected=dict(single_action=c,slot=marker['slot'],claimed=marker['claimed'])
+        require(marker['command']==c['command_sha256'] and fp(grant)==fp(expected)
+                and c['source'] not in s['blocked_providers'],'changed dispatch slot')
+        verify_pre(c,marker['preflight'])
+        when=rc.utc().isoformat()
+        require(rc.instant(marker['claimed'])<=rc.instant(when),'clock reversed')
+        fence=dict(**expected,spent_at=when)
+        publish(dispatch_path(root,c),fence)
+        verify_pre(c,marker['preflight'])
+        return dict(command=c['command_sha256'],fence=fp(fence),spent_at=when)
+
+
+def check_meter(c,claim,fence,m,x):
+    """Meter values are supplied by the trusted host, never extracted from page data."""
+    budget=c['budget']
+    require(bind({k:v for k,v in c.items() if k!='command_sha256'})==c
+            and c['command_sha256']==claim['command'] and fp(witness(c))==fp(x['witness'])
+            and fp(fence)==fp(dict(single_action=c,slot=claim['slot'],claimed=claim['claimed'],
+                                  spent_at=fence['spent_at'])),'foreign dispatch')
+    require(type(m) is dict and set(m)=={'fence','wire_bytes','requests','elapsed_ms','enforced','adapter'}
+            and m['fence']==fp(fence) and m['enforced'] is True and valid_id(m['adapter'])
+            and all(type(m[k]) is int for k in ('requests','wire_bytes','elapsed_ms'))
+            and 0<m['requests']<=budget['wire_requests']==1 and 0<m['wire_bytes']<=budget['bytes']
+            and 0<m['elapsed_ms']<=1000*min(budget['seconds'],budget['wall_seconds']),
+            'HOLD: host accounting unavailable or exceeded')
+    at=rc.instant(x['dispatch'])
+    require(rc.instant(c['started'])<=rc.instant(claim['claimed'])<=rc.instant(fence['spent_at'])<=at
+            and 0<=(at-rc.instant(claim['preflight']['at'])).total_seconds()<=15
+            and at<=rc.instant(x['reads'][-1]['at'])<=rc.instant(c['deadline'])
+            and at+timedelta(milliseconds=m['elapsed_ms'])<=rc.instant(c['deadline']),
+            'expired dispatch or invalid meter')

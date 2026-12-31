@@ -1,4 +1,6 @@
-# Sani | IdeYab · Chat guide · v1.11.2-rc.1
+# Sani | IdeYab · Chat guide · v1.11.2-rc.2
+
+[Prerelease • پیش‌نسخه](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.2-rc.2) · Text workflow only. No live permission.
 
 ## فارسی
 
