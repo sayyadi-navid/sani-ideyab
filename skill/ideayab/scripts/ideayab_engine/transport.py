@@ -10,6 +10,7 @@ from http.cookiejar import CookieJar
 import json
 import re
 import socket
+from http.client import HTTPException
 import time
 from urllib.request import build_opener, HTTPRedirectHandler, HTTPCookieProcessor, Request
 from urllib.error import HTTPError, URLError
@@ -41,6 +42,22 @@ class Result:
     observed_url: str | None = None
     wire_sha256: str | None = None
     utf8_bom: bool | None = None
+    transport_signal: str | None = None
+
+
+def signal(exc):
+    """Fixed diagnostic codes only. No exception strings, host settings or URLs."""
+    import ssl
+    import http.client
+    cause = exc.reason if isinstance(exc, URLError) else exc
+    for cls, code in ((ssl.SSLCertVerificationError,'tls_verification'),(ssl.SSLError,'tls'),
+                      (socket.gaierror,'name_resolution'),(TimeoutError,'timeout'),
+                      (http.client.RemoteDisconnected,'empty_response'),(ConnectionResetError,'connection_reset'),
+                      (ConnectionRefusedError,'connection_refused'),(http.client.IncompleteRead,'incomplete_read')):
+        if isinstance(cause,cls):
+            return code
+    return 'transport_unknown'
+
 
 
 def verify_response(record, text):
@@ -143,8 +160,8 @@ def _get(url, content, opener, headers=None, permit_redirect=True, payload=None,
             return Result("unavailable", http_status=exc.code, reason="unapproved_redirect")
         return Result("unavailable", http_status=exc.code, retryable=exc.code in TRANSIENT,
                       reason="http_error", retry_after=after)
-    except (TimeoutError, socket.timeout, URLError, OSError):
-        return Result("unavailable", retryable=True, reason="transport_error")
+    except (TimeoutError, socket.timeout, URLError, OSError, HTTPException) as exc:
+        return Result("unavailable", retryable=True, reason="transport_error", transport_signal=signal(exc))
 
 def request_once(url: str, content: str, opener=None, *, payload=None, allow_canonical_redirect=True, timeout=15) -> Result:
     if not approved(url):

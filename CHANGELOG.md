@@ -1,12 +1,17 @@
 # Changelog · تغییرات
 
-## 1.11.3.dev1 · Native storage test branch
+## v1.11.4 · Stable
 
-- Run directly on Windows with local NTFS. Keep the descriptor-based Linux backend.
-- Verify the selected Skill, workspace and offline plan before requesting consent.
-- Protect journal recovery across processes and exercise browser continuation with synthetic pages.
+- جست‌وجو، شرح محصول و نظرهای نمایان بازار و مایکت را مستقل از مرورگر آماده کنید. وضعیت هر منبع و کار باقی‌مانده از روی رسیدها در دسترس است.
+- Check browser readiness in the selected Python, install an isolated Playwright driver with consent and inspect the verified case after interruptions.
 
-این شاخه اجرای بومی روی ویندوز، کنترل مسیر پرونده پیش از تأیید و بازیابی پس از وقفه را اضافه می‌کند. [راهنمای نصب](skill/ideayab/INSTALL.md)
+## v1.11.3 · Stable
+
+- Run Sani directly on Windows with local NTFS or on Linux.
+- Check the installed Skill and the actual workspace before requesting execution approval.
+- Keep Persian input, file output, verified checkpoints and recovery consistent across both platforms.
+
+این نسخه اجرای بومی روی ویندوز، بررسی پوشهٔ پرونده پیش از تأیید و بازیابی کنترل‌شده پس از وقفه را اضافه می‌کند. [راهنمای نصب](skill/ideayab/INSTALL.md)
 
 ## v1.11.2 · Stable
 

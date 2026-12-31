@@ -1,29 +1,29 @@
-# Sani | IdeYab · v1.11.2 · Stable
+# Sani | IdeYab · v1.11.4 · Stable
 
 ## فارسی
 
-سانی به تیم‌های محصول کمک می‌کند از یک ایده یا یک گروه مخاطب شروع کنند، راه‌حل‌های رقیب را مقایسه کنند و تصمیم‌های محصول را به شواهد پیوند دهند.
+سانی جست‌وجوی عمومی بازار و مایکت، بررسی شرح محصول و خواندن نظرهای نمایان را از آماده‌سازی مرورگر جدا می‌کند.
 
-- فرمان `ideayab intake` در نصب مستقل اجرا می‌شود و پرسش‌ها را بر اساس اطلاعات باقی‌مانده تنظیم می‌کند.
-- برنامه‌ریزی، گردآوری و بازبینی تصمیم از هم جدا هستند. سانی حجم کار را تخمین می‌زند و اجرا در بودجهٔ تأییدشده انجام می‌شود.
-- هنگام اولویت‌بندی، می‌توانید شواهد مخاطب هدف را جدا از درخواست‌هایی ببینید که زمینهٔ آن‌ها روشن نیست.
+- با `sani-doctor` وضعیت پایتون، پوشهٔ پرونده و مرورگر را ببینید.
+- با `sani-browser-setup` درایور اختیاری مرورگر را در محیط جدا نصب کنید.
+- با `market-coverage` نتیجهٔ هر فروشگاه و کار باقی‌مانده را از همان پرونده بخوانید.
 
-[نصب و شروع](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2/docs/quickstart.fa.md) · [راهنمای گفت‌وگو](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2/IDEAYAB-CHAT.md)
+[نصب در ویندوز و لینوکس](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.4/docs/quickstart.fa.md) · [دریافت اسکیل](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-skill.zip)
 
 ## English
 
-Start with a product idea or an audience. Compare existing solutions and trace feature priorities back to evidence.
+Plan Bazaar and Myket searches, read product pages and capture visible reviews independently of the browser setup.
 
-- Run `ideayab intake` from a clean installation and answer only the questions that remain open.
-- Review the workload estimate before approving a budget. Planning, collection and decision review are separate steps.
-- Compare evidence from the target audience with the broader set of requests to see which priorities depend on uncertain context.
+- Check Python, storage and browser readiness with `sani-doctor`.
+- Prepare an isolated driver with `sani-browser-setup` for interactive reviews.
+- Inspect verified progress by store with `market-coverage`.
 
-[Quickstart](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2/docs/quickstart.md) · [Install the skill](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2/skill/ideayab/INSTALL.md)
+[Quickstart](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.4/docs/quickstart.md) · [Install the skill](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.4/skill/ideayab/INSTALL.md)
 
 ## Files · فایل‌ها
 
-[Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2/sani-ideyab-v1.11.2-skill.zip) · [Wheel](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2/ideayab_engine-1.11.2-py3-none-any.whl) · [Source](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2/sani-ideyab-v1.11.2-source.zip) · [Workflow preview](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2/sani-ideyab-v1.11.2-workflow-plugin.zip) · [Notes](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2/sani-ideyab-v1.11.2-notes.md) · [Source manifest](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2/sani-ideyab-v1.11.2-files.sha256) · [SHA-256](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.2/sani-ideyab-v1.11.2-SHA256SUMS.txt)
+[Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-skill.zip) · [Wheel](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/ideayab_engine-1.11.4-py3-none-any.whl) · [Source](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-source.zip) · [Workflow preview](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-workflow-plugin.zip) · [Notes](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-notes.md) · [Source manifest](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-files.sha256) · [SHA-256](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-SHA256SUMS.txt)
 
-Wheel • `ideayab_engine-1.11.2-py3-none-any.whl`
+Wheel • `ideayab_engine-1.11.4-py3-none-any.whl`
 
-SHA-256 • `5aac767ae1f7a1405befca3f6cbd97339e345ca6aa737dc855aff1e188065387`
+SHA-256 • `810c80dd277cdc4227e4df95925736f7298e27c6ef632a871760978382a65f87`

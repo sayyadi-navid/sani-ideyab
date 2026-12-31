@@ -96,6 +96,10 @@ def safe_error(exc):
 
     # Only fixed messages may cross the private input boundary.
     if type(exc) is ValueError and str(exc) in {
+          'no verified case','inspect outstanding attempt first',
+          'choose a trusted browser for offline verification',
+          'browser unavailable','browser launch unavailable for this host policy',
+          'playwright unavailable: run sani-doctor',
           'noncanonical evidence order; use receipt order', 'intake object required',
           'explicit exact initial plan approval required', 'schema_version=5 required',
           'invalid stage selection', 'fresh exact explicit user choice required',
@@ -151,6 +155,17 @@ def main(argv=None):
     hd.add_argument('operation',choices=['issue','take','commit','read'])
     hd.add_argument('--workspace',required=True)
     hd.add_argument('--input')
+    doctor=sub.add_parser('sani-doctor',help='Check public collection and optional browser independently',allow_abbrev=False)
+    doctor.add_argument('--workspace',required=True)
+    doctor.add_argument('--browser',help='Absolute trusted browser executable, or auto for standard locations')
+    doctor.add_argument('--probe-browser',action='store_true',help='Offline test in an isolated browser context')
+    setup=sub.add_parser('sani-browser-setup',help='Preview or install an isolated optional driver',allow_abbrev=False)
+    setup.add_argument('--runtime',required=True)
+    setup.add_argument('--wheelhouse')
+    setup.add_argument('--install',action='store_true',help='Only after explicit permission to create the environment and install the listed packages')
+    summary=sub.add_parser('market-coverage',help='Read a verified partial report and per-listing continuation inventory offline')
+    summary.add_argument('--workspace',required=True)
+    summary.add_argument('--output')
     hp=sub.add_parser('host-capabilities',help='Local facts only, no dispatch or approval')
     hp.add_argument('--browser')
     hp.add_argument('--workspace',help='Test private local storage with a temporary child before consent')
@@ -432,9 +447,36 @@ def main(argv=None):
             from .handoff import diagnostic
             write_output(diagnostic(args.workspace,args.operation,load(args.input) if args.input else None))
             return 0
+        if args.cmd=='sani-doctor':
+            from .readiness import inspect
+            if args.probe_browser and not args.browser:
+                raise ValueError('choose a trusted browser for offline verification')
+            result=inspect(args.workspace,args.browser,args.probe_browser)
+            write_output(result)
+            if result['http_plan']!='PLAN_READY':
+                return 2
+            return 2 if args.probe_browser and result['interactive']['check']!='PASS' else 0
+        if args.cmd=='sani-browser-setup':
+            from .browser_setup import prepare
+            result=prepare(args.runtime,args.install,args.wheelhouse)
+            write_output(result)
+            return 2 if result['status']=='UNAVAILABLE' else 0
+        if args.cmd=='market-coverage':
+            from .coverage_view import read
+            if args.output and sio.checked(args.output).is_relative_to(sio.checked(args.workspace)):
+                raise ValueError('use a new output outside the case directory')
+            write_output(read(args.workspace),args.output)
+            return 0
         if args.cmd=='host-capabilities':
             from .portable import inventory
-            result=inventory(args.browser)
+            if args.browser=='auto':
+                from .readiness import locate
+                _,browser=locate('auto')
+                result=inventory(browser)
+                if browser is None:
+                    result['routes']['playwright']['implementation']='UNAVAILABLE'
+            else:
+                result=inventory(args.browser)
             if args.workspace:
                 try:
                     result['storage']=sio.probe(args.workspace)
@@ -565,7 +607,9 @@ def main(argv=None):
                 return 2
             from .research_receipt import project
             from .sani_wizard import snapshot as wizard_snapshot
-            write_output(outcome(result)|{'research_projection':project(result)}|{k:result[k] for k in ('status','stop_reason','used_requests','host_handoff')}|{'wizard':result.get('wizard'),**({'wizard_text':wizard_snapshot(result)['text']} if 'wizard_text' in result else {}),**({'workload_summary':{k:result['workload_plan'][k] for k in ('pdp_remaining_lower_bound','remaining_requests','remaining_engine_seconds','estimated_batches_by_operational_safety','feasible_inside_current_envelope')}} if 'workload_plan' in result else {})});return 2
+            from .coverage_view import summary as collection_summary
+            summary_info={'public_coverage':collection_summary(result)} if result.get('native_page_analysis') else {}
+            write_output(outcome(result)|summary_info|{'research_projection':project(result)}|{k:result[k] for k in ('status','stop_reason','used_requests','host_handoff')}|{'wizard':result.get('wizard'),**({'wizard_text':wizard_snapshot(result)['text']} if 'wizard_text' in result else {}),**({'workload_summary':{k:result['workload_plan'][k] for k in ('pdp_remaining_lower_bound','remaining_requests','remaining_engine_seconds','estimated_batches_by_operational_safety','feasible_inside_current_envelope')}} if 'workload_plan' in result else {})});return 2
         if args.cmd=='market-narrow-preview':
             from .market_research import preview_narrow
             if Path(args.output).resolve()==Path(args.state).resolve():raise ValueError('cannot overwrite checkpoint')
@@ -751,7 +795,9 @@ def main(argv=None):
                 write_output(result)
                 return 2
             from .sani_wizard import snapshot as wizard_snapshot
-            write_output(outcome(result)|{'research_projection':project(result)}|{k:result[k] for k in ('status','stop_reason','used_requests','stage_attempts','provider_attempts','blocked_providers','unavailable_providers','host_handoff')}|{'coverage':{k:v for k,v in result['coverage'].items() if k not in ('rows','raw_and_retained','identity')},'wizard':result.get('wizard'),**({'wizard_text':wizard_snapshot(result)['text']} if 'wizard_text' in result else {}),**({'workload_summary':{k:result['workload_plan'][k] for k in ('pdp_remaining_lower_bound','remaining_requests','remaining_engine_seconds','estimated_batches_by_operational_safety','feasible_inside_current_envelope')}} if 'workload_plan' in result else {})});return 2
+            from .coverage_view import summary as collection_summary
+            summary_info={'public_coverage':collection_summary(result)} if result.get('native_page_analysis') else {}
+            write_output(outcome(result)|summary_info|{'research_projection':project(result)}|{k:result[k] for k in ('status','stop_reason','used_requests','stage_attempts','provider_attempts','blocked_providers','unavailable_providers','host_handoff')}|{'coverage':{k:v for k,v in result['coverage'].items() if k not in ('rows','raw_and_retained','identity')},'wizard':result.get('wizard'),**({'wizard_text':wizard_snapshot(result)['text']} if 'wizard_text' in result else {}),**({'workload_summary':{k:result['workload_plan'][k] for k in ('pdp_remaining_lower_bound','remaining_requests','remaining_engine_seconds','estimated_batches_by_operational_safety','feasible_inside_current_envelope')}} if 'workload_plan' in result else {})});return 2
         if args.cmd=='comprehensive':
             from .comprehensive import run as comprehensive_run
             config_path=Path(args.config).resolve();root=sio.checked(args.workspace)

@@ -140,9 +140,13 @@ def route_pin(env,mode,options):
 def local_browser(executable):
     """Only an installed local browser. Never retry via another route."""
     import os
-    from playwright.sync_api import sync_playwright
-    actual=secure_io.checked(executable)
-    require(actual.is_file(),'browser unavailable')
+    try:
+        from playwright.sync_api import sync_playwright
+    except (ImportError, OSError):
+        raise ValueError('playwright unavailable: run sani-doctor') from None
+    from .readiness import locate
+    _,actual=locate(executable)
+    require(actual is not None,'browser unavailable')
     mode,options=browser_route(os.environ)
     require(not os.environ.get('DEBUG') and not os.environ.get('PWDEBUG'),
             'browser debug logging must be disabled')
@@ -375,8 +379,8 @@ class Supervisor:
                 turn.stop='expired_before_dispatch' if turn.late() else (
                     'control_changed' if isinstance(exc,ValueError) else 'local_prepare_error')
                 return None
-            code='ERR_EMPTY_RESPONSE' if 'ERR_EMPTY_RESPONSE' in str(exc) else (
-                'timeout' if 'timeout' in type(exc).__name__.lower() else 'unclassified')
+            from .review_transit import browser_error
+            code=browser_error(exc)
             return failed('interrupted_unknown',observed_error=code)
 
     def _defer_closed(self,cfg,workspace,s,t):

@@ -42,13 +42,13 @@ The CLI retains its conservative `public_release_status` field for plan compatib
 
 نقش رقیب را با شرح محصول و مخاطب آن تطبیق دهید. برچسب انتشار GitHub تغییری در وضعیت پذیرش داخلی طرح ایجاد نمی‌کند. پرونده و مجوزها را بیرون مخزن نگه دارید.
 
-## Review handoff in 3HANDOFF
+## Review handoff
 
 A new reviewed campaign may select one explicit host evidence handoff or the existing resident runtime. A reservation alone grants no dispatch. A trusted host must durably consume the exact claim at the action boundary, enforce budgets and refuse unknown or restricted actions. Read [the host contract](../skill/ideayab/references/host-handoff.md). An agent-relayed observation attests what the operator saw. A browser or a plugin alone cannot establish route health, a complete corpus or independent market validation.
 
 برای اتصال میزبان به دفتر، شناسهٔ محصول، نقش، تب، نسخه، کنترل و قاب پیشین را بررسی کنید. پیش از عمل، مصرف مجوز باید پایدار ثبت شود. در قطع ارتباط، نتیجهٔ نامعلوم را قرنطینه کنید. بدون شاهد مستقل سلامت و مجوز معتبر، ادامه ندهید. گزارش آفلاین، ادعای ناشر، تجربهٔ کاربر و پیشنهاد تحلیلی را جدا نگه دارید.
 
-## v1.11.2
+## Evidence and retry policy since v1.11.2
 
 A retry reserve buys only a named cooldown task in its approved provider and phase. First attempts have a separate counter. A reopened identical profile does not double its support. A context-only substitute must have a successful matching listing receipt. Its job cells stay unknown and cannot authorize a capability. The offline assessment helpers rank leads and compare counter snapshots without transporting observations or creating grants. Product review now includes a second trace projection limited to target requests, support and counters. A change reopens review. No automatic priority or approval follows. Frozen ambiguous PDP peers, malformed JSON-LD, null routes and non-locale parameters stay untrusted. Do not resume older approvals on this build.
 

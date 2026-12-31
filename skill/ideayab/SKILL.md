@@ -3,11 +3,11 @@ name: ideayab
 description: Use Sani IdeYab to assess an idea, discover opportunities for an audience or review a previous study in Persian or English. Return a scoped plan or an evidence-linked decision draft with gaps and counterevidence.
 ---
 
-# Sani | IdeYab · 1.11.3.dev1 · 4NATIVE
+# Sani | IdeYab · 1.11.4 · 4NATIVE
 
 Start with [the workflow](references/workflow.md). See [setup](INSTALL.md) for CLI and project-local skill paths. In a chat without local tools, use [the chat instructions](references/chat.md). Use the current workflow and host-handoff guides for operating instructions.
 
-Native test build for Windows and Linux. Verify the exact installation in [INSTALL.md](INSTALL.md). Never silently fall back to another copy on PATH. The workflow plugin handles intake only.
+Stable release for Windows and Linux. Verify the exact installation in [INSTALL.md](INSTALL.md). Never silently fall back to another copy on PATH. The workflow plugin handles intake only.
 
 ## Check storage before asking for execution
 
@@ -17,9 +17,15 @@ Native test build for Windows and Linux. Verify the exact installation in [INSTA
 
 پیش از درخواست مجوز اجرا، روی همان پوشه وضعیت ذخیره‌سازی را بسنج. در صورت ناموفق بودن بررسی، مرحله و کد خطا را بگو و برای اجرای مسدودشده تأیید نگیر. سلامت مرورگر و اجازهٔ دسترسی جداگانه بررسی می‌شوند.
 
+## Separate public pages and interactive reviews
+
+Run `python -I -B sani.py sani-doctor --workspace ABSOLUTE_CASE` from this verified Skill. Follow [the browser and HTTP guide](references/browser.md). Use `http_plan=PLAN_READY` to offer the public plan for Bazaar and Myket independently of Playwright, Chrome or a managed browser. Obtain approval before collection. Only an observed response in this path establishes HTTP access. A different browser's diagnostic result does not decide source availability.
+
+اگر مرورگر آماده نیست، جست‌وجوی مجاز، دریافت صفحه‌های محصول و ثبت نظرهای نمایان را ادامه بده. گزارش موجود و صف باقی‌مانده را با `market-coverage` از همان پرونده بخوان. علت توقف را از رسید هر مرحله بگو. برای تعامل مرورگر، در صورت نیاز با اجازهٔ نصب، محیط تازه بساز و کنترل محلی را انجام بده. ادامهٔ نظرها فقط از صف داوری‌شده با تأیید طرح مربوط به آن انجام می‌شود.
+
 ## Preview first
 
-Use existing information. With a concrete idea select evaluate. For an open domain select discover. If the choice is unclear, ask which mode the user wants. Ask only for missing idea or domain, audience, market and platform. Group questions. The optional local command `ideayab sani-workflow INPUT.json` checks these fields without acquisition. Use [the handoff guide](references/host-handoff.md) for the separate host contract. Live Bazaar validation remains on HOLD.
+Use existing information. With a concrete idea select evaluate. For an open domain select discover. If the choice is unclear, ask which mode the user wants. Ask only for missing idea or domain, audience, market and platform. Group questions. The optional local command `ideayab sani-workflow INPUT.json` checks these fields without acquisition. Use [the handoff guide](references/host-handoff.md) for the separate host contract.
 
 در ورودی کامل مستقیم پیش‌نمایش بده. برای کشف فرصت، ایدهٔ از پیش تعیین‌شده نخواه. در نبود اتصال معتبر، فرضیه‌ها را از مشاهده‌ها جدا نگه دار و دریافت زنده را گزارش نکن.
 

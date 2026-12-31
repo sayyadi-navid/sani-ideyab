@@ -10,7 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 SCRIPTS = ROOT / 'scripts'
-EXPECTED = {'product': '1.11.3.dev1', 'build': '4NATIVE'}
+EXPECTED = {'product': '1.11.4', 'build': '4NATIVE'}
 
 
 def verify_tree():
@@ -38,7 +38,7 @@ def verify_tree():
             raise ValueError('Skill checksum mismatch')
     if not {'scripts/ideayab_engine/__main__.py', 'examples/config.json',
             'scripts/ideayab_engine/windows_io.py', 'scripts/ideayab_engine/posix_io.py',
-            'SKILL.md', 'check_native.py'} <= seen:
+            'SKILL.md', 'check_native.py', 'sani.py', 'scripts/ideayab_engine/browser-lock.txt'} <= seen:
         raise ValueError('incomplete Skill manifest')
     for path in SCRIPTS.rglob('*'):
         require_plain(path)

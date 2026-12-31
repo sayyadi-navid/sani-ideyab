@@ -1,5 +1,7 @@
 # Research workflow · گردش کار بررسی
 
+[راهنمای دریافت عمومی و مرورگر | Browser and public collection](browser.md)
+
 ## English
 
 | Step | Operator check | Stop or continue |
@@ -9,6 +11,7 @@
 | Authorization | In a separate, explicitly approved job use the exact schema 5 plan and its `approval_sha256`. Verify the configuration and public-access permission. | A different hash needs a new review. Preserve reservations and receipts. |
 | Product pages | Read the initial and active counts, outstanding reasons and ready subset in `pdp-queue.json`. Include late and secondary listings keyed by store plus package. | Rank determines order. Check the full description on each admitted page. Keep missing or blocked pages outstanding. |
 | Scope and meaning | Compare the actor, intended user, task, polarity and time. Consider direct, substitute, adjacent and uncertain cases. | A beneficiary, a keyword or a publisher claim cannot establish operated functionality. Flag uncertain meaning for review. |
+| Visible evidence | Read `market-coverage --workspace CASE`. Record the verified rows and unresolved controls before proposing a review campaign. | Report partial findings even when the interactive driver is unavailable. |
 | Public reviews | Seek every accessible page and full text for eligible listings across all star levels. Keep observations scoped to the verified product. | A trusted host must preserve the authorized tab and perform one visible operation per grant. Without that capability, record partial coverage. |
 | Further work | Re-estimate at each checkpoint with `market-estimate`. Use `market-stage-plan` with `--stage pdp` or `--stage reviews` and a new output file, then `market-stage-verify` and `sani-wizard`. | Show the exact plan to the user. Continue only after explicit approval for that state. Alternatively pause, narrow scope or request a partial draft. |
 | Output | Compare the private observation archive with the deduplicated analysis view. Check support, counters, remaining scope and source status. | Report uncertainty separately. Require explicit human review before sharing or acting. |

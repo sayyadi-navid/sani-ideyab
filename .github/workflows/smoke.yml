@@ -33,6 +33,10 @@ jobs:
       - run: python tests/repair.py
       - run: python tests/storage.py
       - run: python tests/standalone.py
+      - run: python tests/routes.py
+      - name: Install a fresh isolated driver and verify offline browser continuity
+        if: matrix.python-version == '3.13'
+        run: python tests/bootstrap.py --install
       - name: Install browser test driver
         if: matrix.python-version == '3.13'
         run: 'python -m pip install --only-binary=:all: playwright==1.56.0'

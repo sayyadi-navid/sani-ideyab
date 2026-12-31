@@ -10,7 +10,7 @@ def check(archive, digest, root, mode):
     wheel=Path(archive)
     if (mode not in ('wheel','skill') or root.resolve()!=root or not root.is_dir()
             or not wheel.is_file() or wheel.is_symlink()
-            or wheel.name!='ideayab_engine-1.11.3.dev1-py3-none-any.whl'
+            or wheel.name!='ideayab_engine-1.11.4-py3-none-any.whl'
             or hashlib.sha256(wheel.read_bytes()).hexdigest()!=digest):
         raise ValueError('invalid input identity')
     with zipfile.ZipFile(wheel) as z:

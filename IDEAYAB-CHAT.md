@@ -1,6 +1,6 @@
-# Sani | IdeYab · Chat guide · 1.11.3.dev1
+# Sani | IdeYab · Chat guide · 1.11.4
 
-Native test build • ساخت آزمایشی · Text workflow only. No live permission.
+Stable release • نسخهٔ پایدار · Text workflow only. No live permission.
 
 When using a local engine, check the exact private workspace before requesting execution approval.
 
