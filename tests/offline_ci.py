@@ -24,8 +24,9 @@ with tempfile.TemporaryDirectory() as tmp:
     py=binpath/('python.exe' if os.name=='nt' else 'python')
     call(py,'-m','pip','install','--no-index','--no-deps',wheel)
     os.environ['PATH']=str(binpath)+os.pathsep+os.environ['PATH']
-    for test in ('smoke','preview','repair'):
+    for test in ('smoke','preview','repair','storage','standalone'):
         call(py,src/'tests'/(test+'.py'))
     os.environ['PYTHONPATH']=str(skill/'scripts')
     call(py,src/'tests/repair.py')
+    call(py,src/'tests/storage.py')
     os.chdir(root)

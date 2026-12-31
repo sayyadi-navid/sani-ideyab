@@ -87,3 +87,14 @@ def probe(workspace):
     return dict(inventory(), workspace='SUPPORTED', network_calls=0,
                 grants_authority=False, verified=['private_creation', 'no_overwrite',
                 'rotation', 'readback', 'single_writer', 'bundle_rename', 'cleanup'])
+
+
+class StorageUnavailable(ValueError):
+    """Refuse the operation without publishing a plan or spending a permit."""
+
+
+def require_ready(root):
+    try:
+        probe(root)
+    except (ValueError, RuntimeError, OSError) as exc:
+        raise StorageUnavailable('storage unavailable') from exc

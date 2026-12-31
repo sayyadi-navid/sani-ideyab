@@ -9,7 +9,6 @@ from pathlib import Path
 import os
 import stat
 import secrets
-import shutil
 
 
 def checked(name):
@@ -82,11 +81,35 @@ def move_bundle(staging, final):
 
 
 def discard(staging):
-    src=checked(staging)
+    """Remove only our own plain staging files, anchored to open directories.
+
+    Python 3.10 has no dir_fd argument for shutil.rmtree. No absolute path
+    fallback is safe here, even for an otherwise empty probe directory.
+    """
+    def drop(parent, name):
+        st = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid():
+            raise ValueError('unsafe staging directory')
+        child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+        try:
+            if not os.path.samestat(st, os.fstat(child)):
+                raise ValueError('staging directory changed')
+            for leaf in os.listdir(child):
+                entry = os.stat(leaf, dir_fd=child, follow_symlinks=False)
+                if stat.S_ISDIR(entry.st_mode):
+                    drop(child, leaf)
+                else:
+                    regular(child, leaf)
+                    os.unlink(leaf, dir_fd=child)
+            if not os.path.samestat(st, os.stat(name, dir_fd=parent, follow_symlinks=False)):
+                raise ValueError('staging directory changed')
+            os.rmdir(name, dir_fd=parent)
+            os.fsync(parent)
+        finally:
+            os.close(child)
+    src = checked(staging)
     with directory(src.parent) as parent:
-        if not shutil.rmtree.avoids_symlink_attacks:
-            raise ValueError('unavailable safe cleanup')
-        shutil.rmtree(src.name,dir_fd=parent)
+        drop(parent, src.name)
 
 
 def regular(fd,name):

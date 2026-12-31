@@ -919,6 +919,7 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
             require(approved_plan==s['plan']['approval_sha256'], 'explicit matching approval required to resume a running tranche')
         if confirmed and not s['research110']['initial_approval']:
             require(approved_plan == s['plan']['approval_sha256'], 'explicit exact initial plan approval required')
+            sio.require_ready(root)
             s['research110']['initial_approval'] = {'explicit': True, 'approval_sha256': approved_plan}
             sb.add_batch(s, s['plan']['budget'], {'user_confirmed': True, 'plan_sha256': approved_plan})
             s['stop_reason'] = None

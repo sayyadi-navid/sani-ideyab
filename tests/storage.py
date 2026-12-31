@@ -71,6 +71,20 @@ class Native(unittest.TestCase):
         out = self.invoke('host-capabilities','--workspace',self.root.parent/'outside',codes=(2,))
         self.assertEqual(out['storage']['workspace'],'UNAVAILABLE')
 
+    def test_preflight_fails_before_consent(self):
+        target = self.root/'estimate.json'
+        rejected = self.invoke('market-plan',CFG,'--workspace',self.root.parent/'outside',
+                               '--output',target,codes=(2,))
+        self.assertIn('storage_unavailable',rejected['reason'])
+        self.assertFalse(target.exists())
+        with patch.dict(os.environ,IDEAYAB_TRUST_DIR=str(self.work/'inside')):
+            response = self.invoke('host-capabilities','--workspace',self.work,codes=(2,))
+            self.assertEqual('UNAVAILABLE',response['storage']['workspace'])
+            self.assertFalse(list(self.work.iterdir()))
+        self.assertEqual(self.invoke('market-plan',CFG,'--workspace',self.work),
+                         self.invoke('market-plan',CFG))
+        self.assertFalse(list(self.work.iterdir()))
+
     def test_paths(self):
         for path in ('../escape', 'C:relative', r'\\host\share', r'\\?\C:\case', r'\rooted',
                      'x:stream','NUL.md','aux','COM1.py','file.','folder /foo','x|z','f\n'):
@@ -116,6 +130,28 @@ class Native(unittest.TestCase):
             self.assertFalse(io.process_exited(os.getpid()))
             self.assertRaises(DurableLockError,b.break_stale_lock,expected_token=a._lock_token,reason='test')
         self.assertRaises(ValueError,io.process_exited,-1)
+
+    def test_concurrent_publication(self):
+        # Independent interpreters must never truncate or overwrite another winner.
+        target = self.work/'unique'
+        io.mkdir(self.work)
+        code = """import sys
+from ideayab_engine import secure_io as io
+sys.stdin.read(1)
+try:
+    io.write(sys.argv[1], sys.argv[2] * 65536)
+except FileExistsError:
+    sys.exit(3)
+"""
+        workers = [subprocess.Popen([sys.executable,'-c',code,target,str(i)],
+                                     cwd=self.root,stdin=subprocess.PIPE) for i in range(4)]
+        for w in workers:
+            w.stdin.write(b'x')
+            w.stdin.close()
+        codes = [w.wait(timeout=30) for w in workers]
+        self.assertEqual(sorted(codes), [0,3,3,3])
+        self.assertEqual(io.read_bytes(target), str(codes.index(0)).encode()*65536)
+        self.assertEqual(list(self.work.iterdir()),[target])
 
     def test_hard_exit(self):
         # Real process death, durable owner, no stale-lock deletion by age alone.
@@ -185,6 +221,25 @@ class Native(unittest.TestCase):
         self.invoke(*args,plan['approval_sha256'],codes=(0,2))
         self.assertEqual(io.read_bytes(store.current_path),tip)
         self.assertEqual(len(store.load()['receipts']),4)
+        head = json.loads(tip)['chain_sha256']
+        index = ('market-index','--workspace',self.work,'--expect-chain')
+        self.invoke(*index,'0'*64,codes=(2,))
+        self.assertFalse(list(self.trust.iterdir()))
+        self.assertTrue(self.invoke(*index,head,'--dry-run')['dry_run'])
+        self.assertFalse(list(self.trust.iterdir()))
+        enrolled = self.invoke(*index,head)
+        self.assertEqual(enrolled['head']['chain_sha256'],head)
+        self.assertFalse(enrolled['automatic_replay_allowed'])
+        self.assertEqual(len(list(self.trust.iterdir())),1)
+        render = ('market-materialize','--workspace',self.work,'--expect-chain')
+        self.invoke(*render,'0'*64,codes=(2,))
+        report = self.invoke(*render,head)
+        self.assertTrue(report['report_current'])
+        self.assertEqual(report['used_requests'],4)
+        self.assertEqual(report['latest_checkpoint']['chain_sha256'],head)
+        self.assertEqual(io.read_bytes(store.current_path),tip)
+        self.assertEqual(json.loads(io.read_bytes(self.work/'market-state.json'))['receipts'],state['receipts'])
+        self.assertTrue(Store(store.path).verify_artifacts()['current_state_matches'])
 
 
 if __name__ == '__main__':

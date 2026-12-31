@@ -127,7 +127,7 @@ def open_init(scope,workspace):
     plan=prepare_open(scope)
     f=w/"open-plan.json"
     if f.exists():
-        prior=json.loads(f.read_text())
+        prior=json.loads(f.read_text(encoding='utf-8'))
         if "route" not in prior:prior["route"]="ir_android_live" if prior["scope"]["market"]=="IR" and prior["scope"]["platform"]=="android" else "host_research_import"
         if fingerprint(prior)!=fingerprint(plan):raise ValueError("scope differs; use new workspace")
     if not f.exists():emit(f,plan)
@@ -144,7 +144,7 @@ def open_init(scope,workspace):
 
 def open_discover(workspace,*,confirmed=False,scan_function=run_scan):
     if not confirmed:raise ValueError("public access confirmation required")
-    w=Path(workspace);plan=json.loads((w/"open-plan.json").read_text())
+    w=Path(workspace);plan=json.loads((w/"open-plan.json").read_text(encoding='utf-8'))
     if plan["scope"]["dataset"]!="real":raise ValueError("no live discovery for synthetic scope")
     if plan.get("route","ir_android_live" if plan["scope"]["market"]=="IR" and plan["scope"]["platform"]=="android" else "host_research_import")!="ir_android_live":raise ValueError("use host research/import for this platform/market; IR store route is not applicable")
     summaries=[];blocked=set()
@@ -152,7 +152,7 @@ def open_discover(workspace,*,confirmed=False,scan_function=run_scan):
         aid=area["area_id"];target=w/"areas"/aid
         brief={**area["scan_brief"]}
         prior=target/"scan-plan.json"
-        if prior.exists():brief=json.loads(prior.read_text())
+        if prior.exists():brief=json.loads(prior.read_text(encoding='utf-8'))
         else:brief["stores"]=[s for s in brief["stores"] if s not in blocked]
         skipped=sorted(set(area["scan_brief"]["stores"])-set(brief["stores"]))
         if not brief["stores"]:
@@ -175,7 +175,7 @@ def open_discover(workspace,*,confirmed=False,scan_function=run_scan):
 
 def open_collect(workspace,shortlist,*,confirmed=False,merge_round=False):
     if not confirmed:raise ValueError("public access confirmation required")
-    w=Path(workspace);plan=json.loads((w/"open-plan.json").read_text());scope=plan["scope"]
+    w=Path(workspace);plan=json.loads((w/"open-plan.json").read_text(encoding='utf-8'));scope=plan["scope"]
     if scope["dataset"]!="real":raise ValueError("no live collect for synthetic")
     if plan.get("route","ir_android_live" if plan["scope"]["market"]=="IR" and plan["scope"]["platform"]=="android" else "host_research_import")!="ir_android_live":raise ValueError("use host research/import for other platform/market")
     entries=shortlist.get("selected")
@@ -183,7 +183,7 @@ def open_collect(workspace,shortlist,*,confirmed=False,merge_round=False):
         raise ValueError("selected shortlist required")
     by={a["area_id"]:a for a in plan["areas"]};seen=set(); counts=Counter();jobs=[];mapping={};roles={}
     discovered=w/"open-discovery-receipt.json"
-    blocked=set(json.loads(discovered.read_text()).get("blocked_stores",[])) if discovered.exists() else set()
+    blocked=set(json.loads(discovered.read_text(encoding='utf-8')).get("blocked_stores",[])) if discovered.exists() else set()
     for e in entries:
         aid=e.get("area_id");pkg=e.get("package");store=e.get("store")
         if aid not in by or store not in {"bazaar","myket"} or store in blocked or not isinstance(pkg,str) or not PACKAGE.fullmatch(pkg) or (pkg,store) in seen:
@@ -191,7 +191,7 @@ def open_collect(workspace,shortlist,*,confirmed=False,merge_round=False):
         text(e.get("reason"),"selection rationale")
         counts[aid]+=1
         if counts[aid]>scope.get("review_packages_per_area",2):raise ValueError("area review budget exceeded")
-        scan=json.loads((w/"areas"/aid/"scan-report.json").read_text())
+        scan=json.loads((w/"areas"/aid/"scan-report.json").read_text(encoding='utf-8'))
         existing=next((c for c in scan["candidates"] if c["package"]==pkg and store in c["stores"]),None)
         if existing is None:raise ValueError("package unavailable in observed candidate set")
         if not scope.get("include_games",False) and existing.get("observed_kind")=="game":
@@ -213,7 +213,7 @@ def open_collect(workspace,shortlist,*,confirmed=False,merge_round=False):
     if not isinstance(run_id,str) or not IDENTIFIER.fullmatch(run_id):raise ValueError("run_id required")
     core=Plan(run_id,"IR","Open discovery bounded review collection",tuple(jobs),max_attempts=1)
     receipt_file=w/"open-collection-receipt.json"
-    previous=json.loads(receipt_file.read_text()) if receipt_file.exists() else None
+    previous=json.loads(receipt_file.read_text(encoding='utf-8')) if receipt_file.exists() else None
     prior_ids=previous.get("round_ids",[previous["plan"]["run_id"]]) if previous else []
     if previous and run_id not in prior_ids and not merge_round:
         raise ValueError("existing review rounds: use explicit merge_round or new workspace")
@@ -224,12 +224,12 @@ def open_collect(workspace,shortlist,*,confirmed=False,merge_round=False):
     if previous and run_id in prior_ids:
         with Ledger(w/"open-reviews.sqlite") as db:
             if db.plan(run_id).as_dict()!=core.as_dict():raise ValueError("round plan changed")
-            prior_assign=json.loads((w/"open-assignments.json").read_text())
+            prior_assign=json.loads((w/"open-assignments.json").read_text(encoding='utf-8'))
             if any(prior_assign.get(r["evidence_id"])!=mapping.get((r["source"],r["scope"])) for r in db.rows(run_id)):
                 raise ValueError("round area assignment changed")
         return previous
     previous_rows=read_rows(w/"open-evidence.jsonl") if previous else []
-    previous_assign=json.loads((w/"open-assignments.json").read_text()) if previous else {}
+    previous_assign=json.loads((w/"open-assignments.json").read_text(encoding='utf-8')) if previous else {}
     if previous and (sha(w/"open-evidence.jsonl")!=previous["evidence_sha256"] or set(previous_assign)!={r["evidence_id"] for r in previous_rows}):
         raise ValueError("stored evidence or assignment mismatch")
     old_scopes={(r["source"],r["scope"]) for r in previous_rows}
