@@ -45,17 +45,23 @@ class Repair(unittest.TestCase):
             for x in [[],{'mode':False},{'idea':{},'schema_version':1}]:
                 self.assertFalse(self.call(cmd,self.put(x),ok=False)['output_current'])
 
-    @unittest.skipUnless(os.name=='posix','POSIX output only')
     def test_no_overwrite(self):
         p=self.root/'route'
         args=['intake',self.data/'intake.json','--output']
         self.call(*args,p)
         saved=p.read_bytes()
         self.assertEqual(json.loads(saved)['status'],'ready')
-        self.assertEqual(p.stat().st_mode & 0o077,0)
+        if os.name == 'posix':
+            self.assertEqual(p.stat().st_mode & 0o077,0)
+        else:
+            from ideayab_engine import secure_io
+            self.assertEqual(secure_io.read_bytes(p),saved)
         self.call(*args,p,ok=False)
         q=self.root/'link'
-        q.symlink_to(p)
+        if os.name == 'nt':
+            os.link(p,q)
+        else:
+            q.symlink_to(p)
         self.call(*args,q,ok=False)
         self.call(*args,self.root/'..'/'outside',ok=False)
         self.assertEqual(saved,p.read_bytes())
@@ -75,7 +81,6 @@ class Repair(unittest.TestCase):
         self.assertNotEqual(h,digest(a,2))
         self.assertRaises(KeyError,digest,{},1)
 
-    @unittest.skipUnless(os.name=='posix','POSIX output only')
     def test_diagnostic_fence(self):
         case=self.root/'demo'
         x=dict(session='fixture',url=handoff.URL,prior=[True,False,False])

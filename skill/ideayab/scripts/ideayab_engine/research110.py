@@ -741,11 +741,13 @@ def workspace_lock(root):
     lock = root / 'market.lock'
     try: sio.mkdir(lock,exclusive=True)
     except FileExistsError: raise ValueError('workspace locked; use explicit market-recover after verifying the previous process stopped')
+    record = json.dumps(dict(pid=os.getpid(),host=socket.gethostname(),created_at=now(),
+                             token=os.urandom(16).hex())).encode()
     try:
-        sio.write(lock/'owner.json',json.dumps({'pid': os.getpid(), 'host': socket.gethostname(), 'created_at': now()}))
+        sio.publish(lock/'owner.json', record)
         yield
     finally:
-        sio.remove(lock/'owner.json',missing=True)
+        sio.remove(lock/'owner.json',missing=True,expected=record)
         sio.remove(lock,folder=True)
 
 
@@ -899,7 +901,7 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
                 # A convenience file is a replaceable projection, never a recovery anchor.
                 mirror=root/'market-state.json'
                 try:
-                    matches=strict_json(mirror.read_text(encoding='utf-8'))==seal(s)
+                    matches=strict_json(sio.read_bytes(mirror).decode('utf-8'))==seal(s)
                 except (ValueError,FileNotFoundError,UnicodeError):
                     matches=False
                 if not matches:
@@ -1254,15 +1256,14 @@ def decision_text(r, locale='fa'):
 
 def recover(workspace, *, release_stale_lock=False, repair_pointer=False):
     from .durable_checkpoint import DurableCheckpointStore
-    root = Path(workspace); lock = root/'market.lock'
+    root = sio.checked(workspace); lock = root/'market.lock'
     if lock.exists():
         require(release_stale_lock, 'workspace lock requires explicit stale-lock recovery')
-        owner = strict_json((lock/'owner.json').read_text(encoding='utf-8'))
-        require(os.name == 'posix' and owner.get('host', socket.gethostname()) == socket.gethostname(), 'lock owner liveness unknown on this host')
-        try: os.kill(owner['pid'], 0)
-        except ProcessLookupError: pass
-        else: raise ValueError('owner process still exists; do not unlock an active research run')
-        sio.remove(lock/'owner.json'); sio.remove(lock,folder=True)
+        raw = sio.read_bytes(lock/'owner.json', 16384)
+        owner = strict_json(raw.decode('utf-8'))
+        require(owner.get('host') == socket.gethostname(), 'lock owner liveness unknown on this host')
+        require(sio.process_exited(owner['pid']), 'owner process still exists; do not unlock an active research run')
+        sio.remove(lock/'owner.json',expected=raw); sio.remove(lock,folder=True)
     store = DurableCheckpointStore(root/'checkpoints')
     store_lock = store.inspect_lock()
     if store_lock:

@@ -150,6 +150,7 @@ def main(argv=None):
     hd.add_argument('--input')
     hp=sub.add_parser('host-capabilities',help='Local facts only, no dispatch or approval')
     hp.add_argument('--browser')
+    hp.add_argument('--workspace',help='Test private local storage with a temporary child before consent')
     ha=sub.add_parser('market-receipt',help='Read an existing attempt, never re-send')
     ha.add_argument('--workspace',required=True)
     ha.add_argument('--attempt',required=True)
@@ -429,7 +430,17 @@ def main(argv=None):
             return 0
         if args.cmd=='host-capabilities':
             from .portable import inventory
-            write_output(inventory(args.browser));return 0
+            result=inventory(args.browser)
+            if args.workspace:
+                try:
+                    result['storage']=sio.probe(args.workspace)
+                except (OSError,ValueError,RuntimeError) as exc:
+                    result['storage'].update(workspace='UNAVAILABLE',error=type(exc).__name__,
+                        system_code=getattr(exc,'winerror',None) or getattr(exc,'errno',None),
+                        reason='Choose a private, writable local folder without links on NTFS or POSIX.')
+                    write_output(result)
+                    return 2
+            write_output(result);return 0
         if args.cmd=='market-receipt':
             from .portable import lookup
             from .research110 import operator_state

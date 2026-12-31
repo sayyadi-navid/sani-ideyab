@@ -153,7 +153,7 @@ def publish(path,d):
 def read(path):
     secure_io.checked(path)
     require(not path.is_symlink() and path.is_file() and path.stat().st_size<32768,'unsafe diagnostic')
-    return json.loads(path.read_bytes())
+    return json.loads(secure_io.read_bytes(path,32767))
 
 def diagnostic(root,op,v):
     """Isolated one-click test. Never yields a research permit or store health."""

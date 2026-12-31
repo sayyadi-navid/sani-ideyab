@@ -11,9 +11,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ['3.10', '3.12', '3.13']
+        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14']
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
@@ -26,3 +28,7 @@ jobs:
         env:
           PYTHONIOENCODING: cp1252
         run: ideayab intake examples/intake-discovery.json
+      - run: python tests/smoke.py
+      - run: python tests/preview.py
+      - run: python tests/repair.py
+      - run: python tests/storage.py
