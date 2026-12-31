@@ -1,4 +1,5 @@
 """Offline claim-ledger QA. Structural checks are not semantic verification."""
+from . import secure_io as sio
 import argparse
 import json
 from collections import Counter
@@ -229,7 +230,7 @@ def main():
                            json.loads(Path(args.claims).read_text(encoding="utf-8-sig")))
     output = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     if args.output:
-        Path(args.output).write_text(output, encoding="utf-8")
+        sio.write(args.output,output)
     else:
         print(output, end="")
     return 2 if result["status"] == "blocked" else 0

@@ -5,6 +5,7 @@ import re
 from uuid import uuid5,NAMESPACE_URL
 from collect import endpoint, parse as parse_json, normalize_date, now
 from collect_html import source_url, parse as parse_html
+from evidence import normalize_ingest_date
 JSON_SOURCES = {'digikala-reviews', 'digikala-questions', 'khanoumi-reviews'}
 
 @dataclass(frozen=True)
@@ -29,21 +30,15 @@ def bazaar_payload(job,page,run_id):
     return {'properties':{'clientVersion':'web','language':2,'clientID':cid,'deviceID':cid},'singleRequest':{'reviewRequest':{'packageName':job.key,'start':(page-1)*20,'end':page*20}}}
 
 def decode(job, page, body):
-    if job.source=='bazaar-reviews':
-        candidates=json.loads(body)['singleReply']['reviewReply']['reviews']
-        rows=[]
-        for r in candidates:
-            text=r.get('comment'); rid=r.get('id'); stars=r.get('rate'); date=r.get('date')
-            if r.get('fromDeveloper') or rid is None or not isinstance(text,str) or not text.strip():continue
-            rows.append(dict(schema_version=1,evidence_id=f'bazaar:{job.key}:{rid}',source='bazaar',source_id=str(rid),url='https://cafebazaar.ir/app/'+job.key,observed_at=now(),published_at=normalize_date(date),published_at_raw=date,market='IR',kind='review',text=text.strip(),scope=job.key,dataset='real',stars=stars if type(stars) is int and 1<=stars<=5 else None))
-        return Page(rows,None,'unknown',len(candidates),('Public review page; total not supplied by this endpoint.',))
+    if job.source in {"bazaar-reviews", "bazaar", "myket"}:
+        raise ValueError("unattested review parser retired; use schema 5 with a bound profile and source receipt")
     if job.source in JSON_SOURCES:
         candidates, total, kind, public = parse_json(job.source, job.key, page, json.loads(body))
         rows = []
         for rid, text, date, stars in candidates:
             if not isinstance(text, str) or not text.strip():
                 continue
-            rows.append(dict(schema_version=1, evidence_id=f'{job.source}:{job.key}:{rid}', source=job.source.split('-')[0], source_id=rid, url=public, observed_at=now(), published_at=normalize_date(date), market='IR', kind=kind, text=text.strip(), scope=job.key, dataset='real', stars=stars if type(stars) is int and 1 <= stars <= 5 else None))
+            rows.append(normalize_ingest_date(dict(schema_version=1, evidence_id=f'{job.source}:{job.key}:{rid}', source=job.source.split('-')[0], source_id=rid, url=public, observed_at=now(), published_at=normalize_date(date), published_at_raw=date, market='IR', kind=kind, text=text.strip(), scope=job.key, dataset='real', stars=stars if type(stars) is int and 1 <= stars <= 5 else None)))
         return Page(rows, total, 'reported_total', len(candidates))
     rows, log = parse_html(job.source, job.key, body, page)
-    return Page(rows, log.get('reported_count'), log.get('counter_type') or 'unknown', len(rows), tuple(log.get('notes', [])))
+    return Page([normalize_ingest_date(r) for r in rows], log.get('reported_count'), log.get('counter_type') or 'unknown', len(rows), tuple(log.get('notes', [])))

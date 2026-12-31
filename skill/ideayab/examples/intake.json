@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "mode": "feasibility",
+  "idea": "shop inventory ledger",
+  "market": "IR",
+  "kind": "utility",
+  "platform": "android",
+  "depth": "comprehensive",
+  "audience": "shopkeeper",
+  "dataset": "synthetic",
+  "use_defaults": true
+}

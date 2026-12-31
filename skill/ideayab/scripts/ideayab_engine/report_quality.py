@@ -168,6 +168,19 @@ def validate_plan(plan, report):
         elif typ in {'validation_success', 'validation_stop'}:
             if id_ not in validations or index != 0: raise ValueError('unknown validation target')
         else: raise ValueError('unknown measurement target type')
+        # 1.6.1: observable outcomes use an explicit expected result, method and
+        # population. They are proposals, not tests already performed.
+        if m.get('kind') == 'observable':
+            if any(not isinstance(m.get(k),str) or not m[k].strip() for k in ('method','population','expected')):
+                raise ValueError('observable measurement requires method, population and expected result')
+            if any(k in m for k in ('threshold','operator','unit','measure','sample_size')):
+                raise ValueError('observable measurement must not include numeric threshold fields')
+            if typ.startswith('validation_'):
+                group=(id_,m['population'],m['method'],'observable')
+                grouped.setdefault(group,{})[typ]=normalized(m['expected'])
+            out.append({k:m[k] for k in ('target','target_id','kind','method','population','expected')}|{'index':index})
+            continue
+        if m.get('kind','numeric')!='numeric':raise ValueError('invalid measurement kind')
         for field in ('measure', 'unit', 'method', 'population'):
             if not isinstance(m.get(field), str) or not m[field].strip(): raise ValueError('measurement '+field+' required')
         if not _finite(m.get('threshold')): raise ValueError('finite threshold required')
@@ -177,7 +190,7 @@ def validate_plan(plan, report):
             group = (id_, m['measure'], m['unit'], m['population'], m['method'], m['sample_size'])
             grouped.setdefault(group, {})[typ] = interval
         out.append({k: m[k] for k in ('target','target_id','measure','unit','method','population','threshold','operator','sample_size')} | {'index': index})
-    overlaps = [k[0] for k, g in grouped.items() if len(g)==2 and _overlap(g['validation_success'],g['validation_stop'])]
+    overlaps = [k[0] for k, g in grouped.items() if len(g)==2 and (g['validation_success']==g['validation_stop'] if k[-1]=='observable' else _overlap(g['validation_success'],g['validation_stop']))]
     result={'schema_version': 1, 'measurements': out, 'overlapping_validation_ids': sorted(set(overlaps)),
             'status': 'proposed_measurements_not_results'}
     # Host proposals must keep hypotheses and observed facts separate. No

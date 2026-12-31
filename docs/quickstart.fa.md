@@ -1,53 +1,38 @@
-# راهنمای شروع سریع
+# نصب و آزمون آفلاین · v1.11.2
 
-## ۱. شیوه استفاده را انتخاب کنید
+[English](quickstart.md) · [فایل‌های همین تگ](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.2) · [راهنمای بسته‌ها](validation.md)
 
-- **چت وب:** فایل `IDEAYAB-CHAT.md` را ضمیمه کنید. بدون ابزار وب یا دادهٔ مجاز، درخواست تحقیق واقعی نباید به نتیجهٔ ساختگی تبدیل شود.
-- **ابزار سازگار با Agent Skills:** پوشهٔ کامل `skill/ideayab/`، همراه اسکریپت‌ها و مراجع، را مطابق راهنمای نسخهٔ میزبان در مسیر اسکیل قرار دهید.
-- **موتور محلی:** در پایتون ۳٫۱۰ یا بالاتر، از سورس یا wheel نسخه انتخابی استفاده کنید. موتور برای پردازش قطعی داده و اعتبارسنجی است؛ تحلیل معنایی بر عهدهٔ مدل میزبان و بازبینی مستقل است.
+روی لینوکس با Python 3.12 یا 3.13 و ابزارهای venv و pip آماده، یک پوشهٔ خالی بسازید. هفت پیوست نام‌دار همین انتشار را در آن ذخیره کنید. آرشیوهای خودکار GitHub را جایگزین فایل source.zip نکنید. هش فهرست SHA256SUMS را از مسیر مستقل مطمئن تطبیق دهید. اگر هشی متفاوت بود، ادامه ندهید.
 
-### مسیر نصب در سه میزبان
+برچسب انتشار v1.11.2 و نام بستهٔ پایتون `1.11.2` است. نام فایل Wheel را تغییر ندهید. این دستورها در پوستهٔ Bash با همان نام فایل‌ها، نمونه‌های مصنوعی را آزمایش می‌کنند. دستور market-plan فقط برنامه می‌سازد.
 
-| میزبان | مسیر پروژه | فراخوانی |
-|---|---|---|
-| Codex | `.agents/skills/ideayab/` | `$ideayab` |
-| Claude Code | `.claude/skills/ideayab/` | `/ideayab` |
-| ChatGPT | ضمیمه کردن `IDEAYAB-CHAT.md` | درخواست استفاده از فایل راهنما |
-
-پوشهٔ کامل اسکیل را در مسیر مربوط کپی کنید؛ پیش از جایگزین کردن نصب موجود نسخهٔ پشتیبان تهیه کنید. [راهنمای Codex](https://developers.openai.com/codex/skills) و [Claude Code](https://code.claude.com/docs/en/skills). در ChatGPT ضمیمه کردن راهنما به معنی نصب دائمی موتور یا دسترسی تضمین‌شده به وب نیست.
-
-## ۲. اجرای آفلاین از سورس
-
-Linux/macOS:
-
-```bash
-export PYTHONPATH="$PWD/skill/ideayab/scripts"
-python -m ideayab_engine --version
-python -m ideayab_engine --help
-python -m ideayab_engine intake examples/intake-discovery.json
+```sh
+set -eu
+sha256sum -c sani-ideyab-v1.11.2-SHA256SUMS.txt
+python3 -m zipfile -e sani-ideyab-v1.11.2-source.zip .
+python3 -m zipfile -e sani-ideyab-v1.11.2-skill.zip .
+echo '5aac767ae1f7a1405befca3f6cbd97339e345ca6aa737dc855aff1e188065387  ideayab_engine-1.11.2-py3-none-any.whl' | sha256sum -c -
+(cd sani-ideyab-v1.11.2 && sha256sum -c ../sani-ideyab-v1.11.2-files.sha256)
+(cd ideayab && sha256sum -c SHA256SUMS)
+unset PYTHONPATH
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --no-index --no-deps ./ideayab_engine-1.11.2-py3-none-any.whl
+python -m pip show ideayab-engine
+wheel='ideayab_engine-1.11.2-py3-none-any.whl'
+digest='5aac767ae1f7a1405befca3f6cbd97339e345ca6aa737dc855aff1e188065387'
+root=$(python -I -c 'import sysconfig, pathlib; print(pathlib.Path(sysconfig.get_path("purelib")).resolve())')
+python -I -S ideayab/verify_install.py "$wheel" "$digest" "$root" wheel
+python -I -S ideayab/verify_install.py "$wheel" "$digest" "$(realpath ideayab/scripts)" skill
+ideayab --build-info
+ideayab host-capabilities
+ideayab sani-wizard --state welcome --locale fa --text-only
+ideayab sani-workflow ideayab/examples/evaluate.json
+ideayab sani-workflow ideayab/examples/discover.json
+ideayab intake ideayab/examples/intake.json
+ideayab market-plan ideayab/examples/config.json
 ```
 
-Windows PowerShell:
+خروجی باید نسخهٔ توزیع بالا، محصول 1.11.2 و ساخت 3HANDOFF را نشان دهد. هر دو نتیجهٔ verify_install باید verified_bytes_and_lookup برابر true داشته باشند. خروجی آمادهٔ پیش‌نمایش، مجوز دریافت نیست.
 
-```powershell
-$env:PYTHONPATH = Join-Path (Get-Location) 'skill/ideayab/scripts'
-python -m ideayab_engine --version
-python -m ideayab_engine --help
-python -m ideayab_engine intake examples/intake-discovery.json
-```
-
-این مثال مصنوعی و بدون شبکه است. راهنمای نصب wheel و محیط مجازی: [Quick start](quickstart.md).
-
-## ۳. انتخاب حالت
-
-در چت بنویسید «ایده‌یاب را شروع کن». نوع پژوهش، بازار، مخاطب، پلتفرم، دسته، عمق و محدودیت‌های مؤثر را تعیین کنید. در حالت درخواست کامل، سؤال تکراری پرسیده نمی‌شود.
-
-- برای بررسی ایده، یک مفهوم مشخص به همراه بازار و محدودیت‌ها بدهید.
-- برای کشف ایده، به‌جای انتخاب محصول از قبل، دامنه و هدف را مشخص کنید.
-- برای به‌روزرسانی، پژوهش قبلی و دادهٔ قابل مقایسه را ارائه دهید.
-
-## ۴. پژوهش و نتیجه
-
-فقط دادهٔ عمومی مجاز یا دادهٔ دارای اجازه را بررسی کنید. اگر محدودیت دسترسی وجود داشت، همان منبع متوقف و نقص پوشش اعلام شود. وضعیت‌های نامعلوم و فرضیه‌ها را از مشاهده متمایز کنید. پایش آینده فقط در زمان‌بند میزبان، با تأیید کاربر و رسید ثبت انجام می‌شود.
-
-در پروندهٔ نهایی، ابتدا تصمیم و دلیل، سپس شواهد، قابلیت‌های پایه و تمایز، طراحی، معماری، اقتصاد، ریسک‌ها و برنامهٔ اعتبارسنجی را بخوانید.
+برای استفادهٔ مستقل از اسکیل، [نصب مهارت](../skill/ideayab/INSTALL.md) را بخوانید. افزونهٔ workflow-plugin.zip جداست و فقط پیش‌نمایش متنی می‌دهد. در نبود ابزار اجرایی [راهنمای گفت‌وگو](../IDEAYAB-CHAT.md) را به کار ببرید. اگر نسخهٔ قبلی دارید، محیط و داده‌های آن را جدا نگه دارید. برای بازگشت، همان محیط معتبر قبلی و نسخهٔ متناظر داده را دوباره انتخاب کنید. مجوز، نشست یا عملیات معلق را منتقل نکنید.

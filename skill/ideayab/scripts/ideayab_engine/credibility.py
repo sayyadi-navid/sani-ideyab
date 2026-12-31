@@ -58,7 +58,8 @@ def exact_listing(source, scope, url):
         return (u.scheme == "https" and u.hostname == STORES[source] and u.port in (None, 443)
                 and u.path.rstrip("/") == "/app/" + str(scope) and not u.query
                 and bool(re.fullmatch(r"[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+", str(scope))))
-    return False  # unknown storefronts need a reviewed exact locator, not a guessed parser
+    from .host_catalog import exact
+    return exact(source,scope,url)
 
 
 def identity_audit(rows, registry=None, *, metadata_only=False, duplicate_audit=None):

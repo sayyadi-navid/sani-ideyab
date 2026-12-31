@@ -4,7 +4,7 @@ import json
 import sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
-from evidence import validate, key
+from evidence import validate, key, normalize_ingest_date
 from .models import Plan, canonical_json, fingerprint
 
 def utcnow():
@@ -14,7 +14,17 @@ DDL = '\nCREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, plan TEXT NOT NULL
 
 class Ledger:
 
-    def __init__(self, path):
+    def __init__(self, path, *, readonly=False):
+        from . import secure_io
+        if str(path) != ':memory:':
+            path=secure_io.checked(path)
+            with secure_io.directory(path.parent) as fd:
+                for suffix in ('','-wal','-shm','-journal'):
+                    secure_io.regular(fd,path.name+suffix)
+        if readonly:
+            self.db=sqlite3.connect(path.as_uri()+'?mode=ro&immutable=1',uri=True)
+            self.db.row_factory=sqlite3.Row
+            return
         self.db = sqlite3.connect(path, timeout=10)
         self.db.row_factory = sqlite3.Row
         self.db.execute('PRAGMA foreign_keys=ON')
@@ -91,7 +101,8 @@ class Ledger:
         entries = {}
         bad = 0
         by_id = {}
-        for row in result.rows:
+        for original in result.rows:
+            row=normalize_ingest_date(original)
             if validate(row):
                 bad += 1
                 continue

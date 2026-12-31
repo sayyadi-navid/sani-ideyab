@@ -1,67 +1,38 @@
-# Quick start
+# Offline quickstart · v1.11.2
 
-## Choose your environment
+[فارسی](quickstart.fa.md) · [Release downloads](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.2) · [Package guide](validation.md)
 
-- **Web chat:** attach `IDEAYAB-CHAT.md`. The host must have suitable tools for real research; otherwise analyze authorized supplied evidence and report limitations.
-- **Agent Skills:** copy the complete `skill/ideayab/` folder, including its scripts and references, to a directory supported by your installed host. Consult that host's current skill installation guide. This repository does not change host settings for you.
-- **Local Python:** run the CLI from a source checkout or install the wheel provided by a release. The Python engine performs deterministic operations; a host model interprets and reviews free-text evidence.
+Use Linux with Python 3.12 or 3.13, venv and pip available. Save all seven named release assets into an empty directory. Use the named source ZIP for these commands. GitHub also generates archives with other root names. Verify the SHA256SUMS file against a digest received independently from a trusted maintainer. Stop on any mismatch.
 
-## Install the skill in Codex or Claude Code
+The GitHub tag v1.11.2 identifies distribution `1.11.2`. Keep the wheel filename as downloaded. In Bash run the following local checks with the synthetic inputs. The plan command makes no store requests.
 
-From the repository root, copy the complete folder into your target project's skill directory. Inspect the skill first. Use a fresh project or a destination that does not already contain an `ideayab` skill to avoid overwriting an installation.
-
-| Host | Project-local path | Personal path | Invocation |
-|---|---|---|---|
-| Codex | `.agents/skills/ideayab/` | `~/.agents/skills/ideayab/` | `$ideayab` or request activation |
-| Claude Code | `.claude/skills/ideayab/` | `~/.claude/skills/ideayab/` | `/ideayab` or natural language |
-| ChatGPT conversation | Attach `IDEAYAB-CHAT.md` | No native installation implied | Ask to use the attached instructions |
-
-See the [Codex skill documentation](https://developers.openai.com/codex/skills) and [Claude Code skill documentation](https://code.claude.com/docs/en/skills). On both CLI hosts, the engine and actual research depend on the host's available Python, browsing and tool permissions. Chat-only use cannot guarantee the same execution features.
-
-## From the source checkout
-
-Linux/macOS (Bash):
-
-```bash
-export PYTHONPATH="$PWD/skill/ideayab/scripts"
-python -m ideayab_engine --version
-python -m ideayab_engine --help
-python -m ideayab_engine intake examples/intake-discovery.json
+```sh
+set -eu
+sha256sum -c sani-ideyab-v1.11.2-SHA256SUMS.txt
+python3 -m zipfile -e sani-ideyab-v1.11.2-source.zip .
+python3 -m zipfile -e sani-ideyab-v1.11.2-skill.zip .
+echo '5aac767ae1f7a1405befca3f6cbd97339e345ca6aa737dc855aff1e188065387  ideayab_engine-1.11.2-py3-none-any.whl' | sha256sum -c -
+(cd sani-ideyab-v1.11.2 && sha256sum -c ../sani-ideyab-v1.11.2-files.sha256)
+(cd ideayab && sha256sum -c SHA256SUMS)
+unset PYTHONPATH
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --no-index --no-deps ./ideayab_engine-1.11.2-py3-none-any.whl
+python -m pip show ideayab-engine
+wheel='ideayab_engine-1.11.2-py3-none-any.whl'
+digest='5aac767ae1f7a1405befca3f6cbd97339e345ca6aa737dc855aff1e188065387'
+root=$(python -I -c 'import sysconfig, pathlib; print(pathlib.Path(sysconfig.get_path("purelib")).resolve())')
+python -I -S ideayab/verify_install.py "$wheel" "$digest" "$root" wheel
+python -I -S ideayab/verify_install.py "$wheel" "$digest" "$(realpath ideayab/scripts)" skill
+ideayab --build-info
+ideayab host-capabilities
+ideayab sani-wizard --state welcome --locale en --text-only
+ideayab sani-workflow ideayab/examples/evaluate.json
+ideayab sani-workflow ideayab/examples/discover.json
+ideayab intake ideayab/examples/intake.json
+ideayab market-plan ideayab/examples/config.json
 ```
 
-Windows (PowerShell):
+Expect the distribution version above, product 1.11.2, build 3HANDOFF and verified_bytes_and_lookup equal to true for each verification. A ready preview grants no authority.
 
-```powershell
-$env:PYTHONPATH = Join-Path (Get-Location) 'skill/ideayab/scripts'
-python -m ideayab_engine --version
-python -m ideayab_engine --help
-python -m ideayab_engine intake examples/intake-discovery.json
-```
-
-## Install an official release wheel
-
-Download the wheel from the release you intend to use. Check its SHA-256 against the release's manifest, then install from the downloaded file inside an isolated environment. The placeholders below mean the actual downloaded path, not a package registry name.
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install --no-index --no-deps /path/to/ideayab_engine-RELEASE-py3-none-any.whl
-ideayab --version
-ideayab --help
-```
-
-On Windows use `.venv\Scripts\Activate.ps1` to activate, or execute `.venv\Scripts\python.exe -m pip` and `.venv\Scripts\ideayab.exe` directly. Do not bypass local execution policy to activate a virtual environment.
-
-The engine requires Python 3.10 or newer; exact validated environments belong in the release acceptance report. A wheel installs the engine, not the host's skill directory.
-
-## First run
-
-Ask your host: `Start IdeYab`. Pick Assess an idea, Discover opportunities, or Update research. You may set a market, product type, platform, depth, constraints and target audience. A complete natural-language request skips redundant questions. Use `examples/intake-discovery.json` for an offline synthetic smoke test. It is not market research.
-
-## Before real collection
-
-Use only public or explicitly authorized data. Respect terms, rate limits, privacy and access restrictions; stop on a challenge or access denial. Never treat missing data as a zero result. Keep live workspaces and raw data out of public commits. Scheduling a follow-up is separate from collecting or comparing data; approve the job only after reviewing its exact scope and date.
-
-## Results
-
-The resulting dossier distinguishes observed evidence, derived analysis, AI proposals, risks and unknowns. Read the quality gate and the next validation action first, then inspect the supporting evidence.
+See [standalone setup](../skill/ideayab/INSTALL.md) for the skill. The separate workflow-plugin ZIP is text-only. Use the [chat guide](../IDEAYAB-CHAT.md) when no runtime is available. Keep previous installations and data separate. Roll back by selecting the prior verified environment and matching snapshot. Do not transfer authority, sessions or pending operations.

@@ -2,6 +2,7 @@
 A plan is not a registered job. Host creates and reads back after approval.
 No undocumented scheduler API is invoked by this module.
 """
+from . import secure_io as sio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -115,85 +116,8 @@ def register_receipt(plan, receipt, existing=None):
 
 def run_monitor(baseline,plan,receipt,workspace,*,confirmed=False,retry_unavailable=False,
                 transport=request_once,sleep=time.sleep,clock=utcnow):
-    if not confirmed: raise ValueError("confirm public-source access")
-    check_plan(baseline,plan);receipt=register_receipt(plan,receipt)
-    if receipt["status"] not in {"registered","manual"}: raise ValueError("no approved registered task or manual execution")
-    if clock()<stamp(plan["due_at"]): raise ValueError("monitor not due; do not compare early")
-    w=Path(workspace);w.mkdir(parents=True,exist_ok=True);state=w/"monitor-plan.json"
-    if state.exists() and json.loads(state.read_text())!=plan: raise ValueError("workspace already bound to another plan")
-    if not state.exists():atomic(state,plan)
-    saved_receipt=w/"scheduler-receipt.json"
-    if saved_receipt.exists(): receipt=register_receipt(plan,receipt,json.loads(saved_receipt.read_text()))
-    else:atomic(saved_receipt,receipt)
-    cache=w/"receipts";cache.mkdir(exist_ok=True)
-    base=snapshots(baseline);fresh=[];coverage=[];blocked=set()
-    original={(r["store"],r["package"]):r for r in baseline["snapshots"]}
-    for r in base:
-        old=original[(r["store"],r["package"])]
-        r.update({k:old.get(k) for k in ("publisher_domain","version")})
-    for p in cache.glob("*.json"):
-        item=json.loads(p.read_text())
-        if item.get("status")=="blocked":blocked.add(item["store"])
-    for row in base:
-        s,pkg=row["store"],row["package"];url=row["url"];path=cache/(fingerprint([s,pkg])[:24]+".json")
-        old=json.loads(path.read_text()) if path.exists() else None
-        if old is not None and (old.get("store"),old.get("package"),old.get("url"))!=(s,pkg,url):
-            raise ValueError("monitor receipt identity mismatch")
-        if old is not None and not (s not in blocked and retry_unavailable and retry_ready({"result":old,"attempts":old["attempts"],"attempted_at":old["observed_at"]})): d=old
-        elif s in blocked:
-            coverage.append({"store":s,"package":pkg,"url":url,"status":"skipped_blocked","http_status":None,"attempts":0,"observed_at":None});continue
-        else:
-            result=transport(app_url(s,pkg),"html");at=clock().astimezone(timezone.utc).isoformat()
-            listing=parse_listing(s,pkg,result.body or "",at) if result.status=="ok" else None
-            if listing:
-                listing={k:listing.get(k) for k in ("store","market","package","url","observed_at","name","rating_count","review_count","install_label","download_label","version","publisher_domain")}
-                for m in METRICS:
-                    if type(listing.get(m)) is not int or listing[m]<0:listing[m]=None
-            d={"store":s,"package":pkg,"url":url,"status":"sample" if listing else "unverified_empty" if result.status=="ok" else result.status,
-               "http_status":result.http_status,"reason":result.reason,"retryable":result.retryable,
-               "retry_after":result.retry_after,"observed_at":at,
-               "attempts":1 if old is None else old["attempts"]+1,"listing":listing}
-            atomic(path,d);sleep(2)
-        if d["status"]=="blocked":blocked.add(s)
-        listing=d.get("listing")
-        coverage_row={k:d.get(k) for k in ("store","package","url","status","http_status","attempts","observed_at")}
-        if listing:
-            if not isinstance(listing,dict) or any(listing.get(k)!=v for k,v in {"store":s,"package":pkg,"url":url,"market":"IR","observed_at":d["observed_at"]}.items()):
-                coverage_row["status"]="identity_conflict_review"
-            else:fresh.append(listing)
-        coverage.append(coverage_row)
-    trend=history_report([{"market":"IR","snapshots":base},{"market":"IR","snapshots":fresh}],min_days=plan["minimum_days"])
-    measured={(r["store"],r["package"],r["metric"]):r for r in trend["trends"]}
-    fmap={(r["store"],r["package"]):r for r in fresh};report_rows=[]
-    for r in base:
-        f=fmap.get((r["store"],r["package"]))
-        for m in METRICS:
-            key=(r["store"],r["package"],m)
-            if r.get(m) is None or not f or f.get(m) is None:
-                report_rows.append({"store":r["store"],"package":r["package"],"metric":m,
-                                    "status":"unknown_counter_or_unavailable","first":r.get(m),"last":f.get(m) if f else None,
-                                    "delta":None,"per_day":None,"percent":None})
-            else: report_rows.append(measured.get(key,{"store":r["store"],"package":r["package"],"metric":m,"status":"insufficient_history","delta":None}))
-    for row in report_rows:
-        row.setdefault("identity_status","unverified")
-        row.setdefault("product_growth_status","unknown")
-        row.setdefault("metric_scope","exact_listing_counter_only_not_product_growth")
-    expected=sum(r[m] is not None for r in base for m in METRICS)
-    comparable=sum(r["status"] in {"measured_increase","no_observed_change","counter_decrease_review"} for r in report_rows)
-    labels=[]
-    for r in base:
-        f=fmap.get((r["store"],r["package"]))
-        for field in ("install_label","download_label"):
-            before=r.get(field);after=f.get(field) if f else None
-            labels.append({"store":r["store"],"package":r["package"],"metric":field,
-                           "before":before,"after":after,"status":"unknown" if before is None or after is None else "label_changed" if before!=after else "same_label",
-                           "note":"Displayed label only; no inferred exact count or growth."})
-    report={"schema_version":1,"plan_id":plan["plan_id"],"market":"IR","title":plan["title"],
-            "due_at":plan["due_at"],"run_status":"complete_sample" if len(fresh)==len(base) and expected>0 and comparable==expected else "partial_sample",
-            "expected_known_counter_count":expected,"comparable_counter_count":comparable,"unknown_counter_count":sum(r["status"]=="unknown_counter_or_unavailable" for r in report_rows),
-            "scheduler_status":receipt["status"],"credibility_status":"review_required","decision":"VALIDATE","verified_product_growth_count":0,"coverage":coverage,"target_count":len(base),"listing_count":len(fresh),
-            "counter_comparisons":report_rows,"display_label_comparisons":labels,"history":trend,
-            "note":"Same-store counter measurements only; independent product identity and product growth are unverified. Missing, blocked, decreases and small bases must be qualified; install labels are not exact counts. No sales or active-user inference. One-shot; no new job."}
-    from .report_quality import attach
-    attach(report,mode="refresh")
-    atomic(w/"monitor-report.json",report);return report
+    """Legacy runner cannot replay cached, unbound marketplace records."""
+    from .execution import archive_only
+    archive_only()
+
+

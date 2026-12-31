@@ -103,20 +103,25 @@ def request_public_json(url):
             raise ValueError
         if not public_url(url): raise ValueError
     except (ValueError,TypeError): return Result("invalid",reason="unapproved_discovery_endpoint")
-    headers={"Accept":"application/json","User-Agent":"Ideayab/0.6 public research"}
+    from .execution import consume
+    timeout=consume(url,"json",None)
+    headers={"Accept":"application/json","User-Agent":"Ideayab/1.11 public research"}
     if u.hostname=="api.github.com": headers["Accept"]="application/vnd.github+json"
     try:
-        with build_opener(NoRedirect()).open(Request(url,headers=headers,method="GET"),timeout=15) as rsp:
+        with build_opener(NoRedirect()).open(Request(url,headers=headers,method="GET"),timeout=timeout) as rsp:
             ct=rsp.headers.get("Content-Type","").lower()
             # iTunes Search historically returns application/javascript for JSON.
             if "json" not in ct and not (u.hostname=="itunes.apple.com" and "javascript" in ct):
                 return Result("unavailable",http_status=rsp.status,reason="unexpected_content_type")
-            raw=rsp.read(MAX_RESPONSE+1)
-            if len(raw)>MAX_RESPONSE:
-                return Result("unavailable",http_status=rsp.status,reason="size_limit")
+            from .execution import read_limit
+            cap=read_limit(MAX_RESPONSE)
+            raw=rsp.read(cap)
+            if len(raw)>=cap:
+                return Result("unavailable",http_status=rsp.status,reason="size_limit",received_bytes=len(raw))
             try: body=raw.decode("utf-8-sig")
-            except UnicodeError: return Result("unavailable",http_status=rsp.status,reason="invalid_encoding")
-            return Result("ok",body=body,http_status=rsp.status)
+            except UnicodeError: return Result("unavailable",http_status=rsp.status,reason="invalid_encoding",received_bytes=len(raw))
+            return Result("ok",body=body,http_status=rsp.status,received_bytes=len(raw),
+                          observed_url=rsp.geturl() if callable(getattr(rsp,"geturl",None)) else None)
     except HTTPError as exc:
         after=exc.headers.get("Retry-After") if exc.headers else None
         status="blocked" if exc.code in {401,403,429,490} else "unavailable"
@@ -218,7 +223,7 @@ def discover(source,query,*,limit=10,country="us",market=None,site="money",
         return {**base,"reason":"invalid_dataset"}
     if dataset=="synthetic" and transport is request_public_json:
         return {**base,"reason":"synthetic_requires_fixture_transport"}
-    if not public_access_confirmed:
+    if public_access_confirmed is not True:
         return {**base,"reason":"public_access_not_confirmed"}
     if not isinstance(query,str) or not query.strip() or len(query)>200 or any(ord(c)<32 for c in query):
         return {**base,"reason":"invalid_query"}
@@ -248,6 +253,8 @@ def discover(source,query,*,limit=10,country="us",market=None,site="money",
     now=observed_at or datetime.now(timezone.utc).isoformat()
     if not iso(now):return {**base,"reason":"invalid_observed_at"}
     base.update(endpoint=url,market=derived_market)
+    if dataset=="real" and transport is not request_public_json:
+        raise ValueError("unapproved discovery transport; explicit synthetic replay only")
     result=transport(url)
     base.update(http_status=result.http_status,retryable=result.retryable,retry_after=result.retry_after)
     if result.status!="ok":

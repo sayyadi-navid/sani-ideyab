@@ -1,17 +1,46 @@
-# Architecture overview
+# From proposal to evidence · از طرح تا شواهد
 
-The system combines a host-driven skill with a local Python engine. It does not require the project to operate a hosted inference API or a database server.
+[English overview](../README.md) · [راهنما](../README.fa.md) · [Operating rules](../skill/ideayab/references/workflow.md)
 
-| Layer | Responsibility |
-|---|---|
-| Skill and intake | Interpret request, choose assess/discover/refresh, clarify missing scope |
-| Research planning and adapters | Bounded, permitted acquisition and explicit failure status |
-| Local workspace | JSONL/SQLite evidence, provenance, checkpointing and retry state |
-| Semantic analysis | Host-produced interpretation, hypotheses and reviewer judgment |
-| Identity and credibility | Distinguish product, listing, review, source and claim; audit relationships and limitations |
-| Product dossier and quality | Generate structured output, connect observations to decisions and expose uncertainty |
-| Refresh and monitoring | Compare compatible snapshots; only use an external host scheduler with explicit approval |
+The skill is a text workflow. The optional Python engine lives in [skill/ideayab/scripts/ideayab_engine](../skill/ideayab/scripts/ideayab_engine/). Stable evidence and access decisions belong to the local engine and authorized operator. A conversation alone cannot establish either.
 
-The project keeps market transport, storage, analysis and reports separate. `skill/ideayab/SKILL.md` describes the host workflow, `skill/ideayab/references/` contains the data contracts and workflow methods, `skill/ideayab/scripts/ideayab_engine/` implements the engine, and The full acceptance suite is maintained privately. `pyproject.toml` defines the package and CLI entry point.
+| Boundary | Implementation | Check |
+|---|---|---|
+| Intake and approval | `intake.py`, `execution.py`, `staged_budget.py` | Verify scope, purpose, targets and time. Re-estimation grants no extra work. |
+| Queue and recovery | `research110.py`, `discovery_frontier.py`, `durable_checkpoint.py` | Keep each store/package pair, including late arrivals. Reserve before dispatch. Preserve unresolved attempts. |
+| Page identity | `native_identity.py`, `listing_admission.py`, `pdp_validity.py` | Compare the observed page with the requested product. Hold conflicts and incomplete descriptions. |
+| Proposed competitors | `scope_relevance.py`, `application_role.py` | Inspect the full description for use and audience. Review the underlying clauses for wrong actors, negation or ambiguity. |
+| Text and provenance | `public_page.py`, `public_walk.py`, `review_snapshot.py`, `review_archive.py` | Preserve each observation. Match complete text conservatively. Record repeats, changes, missing controls and gaps. |
+| Decision | `research_intelligence.py`, `decision.py`, `sharing.py` | Check evidence references, counters, permissions and unknowns before any decision or share. |
 
-A release may validate the engine offline without verifying live access or semantic accuracy. Consult its acceptance report. When modifying an adapter or quality gate, preserve old fixtures, record reproducible test receipts and keep market observations distinct from synthetic cases.
+## What to count
+
+The initial set is the baseline for the run. The active set can grow through secondary discovery or change after an approved scope revision. A ready subset is the work currently executable. A zero-length ready queue can coexist with unresolved access or identity failures. Show the initial set, active set, fully reviewed pages, outstanding work and reasons. If a required page is unresolved, report incomplete coverage.
+
+For eligible listings, distinguish totals displayed by a store, rating counts, visible rows, complete attributable texts, repeated occurrences and deduplicated analysis. An observation may be positive, negative, mixed or inconclusive. Complete texts from old or unspecified versions can describe a need. They do not prove that a specific release is affected today.
+
+The local `public-reviews.jsonl` archive and `market-evidence.jsonl` analysis view serve different purposes. Both remain private. A trusted, separately supplied browser can use the optional `visible_host.py` integration. Public operations require checked identity and session continuity. Missing access or a missing next-page control on Myket's web surface may prevent confirmation of the end. No browser, Android runtime or private endpoint credentials are distributed.
+
+Inspect the description, actor and intended audience before accepting a proposed role.
+
+The CLI retains its conservative `public_release_status` field for plan compatibility. A GitHub release does not change the engine's acceptance state. Preserve the original configuration, ledger, checkpoint and operator approvals outside the checkout. Hashes detect inconsistencies against trusted values. They do not authenticate an operator with unrestricted write access.
+
+## راهنمای خواندن خروجی
+
+در کشف اولیه یک مخرج ثبت می‌شود. کشف‌های بعدی به دامنهٔ فعال اضافه می‌شوند و محدودکردن دامنه نیاز به تصمیم صریح دارد. خالی بودن صف آماده ممکن است هم‌زمان با موارد مسدود یا فاقد هویت معتبر رخ دهد. کنار شمار شناسه‌ها، صفحه‌های کاملاً بررسی‌شده و علت هر مورد باقی‌مانده را گزارش کنید.
+
+شمار امتیاز، ردیف قابل مشاهده، متن کامل، رخداد تکراری و متن تحلیل‌شده را جدا بخوانید. آرشیو مشاهدات و دادهٔ تحلیل هر دو خصوصی‌اند. فقدان کنترل ادامه در وب مایکت می‌تواند پوشش را ناقص نگه دارد. برای ادامهٔ عملیات مرورگر، هویت و همان نشست باید احراز شوند. هیچ کلاینت اندروید یا مرورگر همراه بسته ارائه نمی‌شود.
+
+نقش رقیب را با شرح محصول و مخاطب آن تطبیق دهید. برچسب انتشار GitHub تغییری در وضعیت پذیرش داخلی طرح ایجاد نمی‌کند. پرونده و مجوزها را بیرون مخزن نگه دارید.
+
+## Review handoff in 3HANDOFF
+
+A new reviewed campaign may select one explicit host evidence handoff or the existing resident runtime. A reservation alone grants no dispatch. A trusted host must durably consume the exact claim at the action boundary, enforce budgets and refuse unknown or restricted actions. Read [the host contract](../skill/ideayab/references/host-handoff.md). An agent-relayed observation attests what the operator saw. A browser or a plugin alone cannot establish route health, a complete corpus or independent market validation.
+
+برای اتصال میزبان به دفتر، شناسهٔ محصول، نقش، تب، نسخه، کنترل و قاب پیشین را بررسی کنید. پیش از عمل، مصرف مجوز باید پایدار ثبت شود. در قطع ارتباط، نتیجهٔ نامعلوم را قرنطینه کنید. بدون شاهد مستقل سلامت و مجوز معتبر، ادامه ندهید. گزارش آفلاین، ادعای ناشر، تجربهٔ کاربر و پیشنهاد تحلیلی را جدا نگه دارید.
+
+## v1.11.2
+
+A retry reserve buys only a named cooldown task in its approved provider and phase. First attempts have a separate counter. A reopened identical profile does not double its support. A context-only substitute must have a successful matching listing receipt. Its job cells stay unknown and cannot authorize a capability. The offline assessment helpers rank leads and compare counter snapshots without transporting observations or creating grants. Product review now includes a second trace projection limited to target requests, support and counters. A change reopens review. No automatic priority or approval follows. Frozen ambiguous PDP peers, malformed JSON-LD, null routes and non-locale parameters stay untrusted. Do not resume older approvals on this build.
+
+در این نسخه، امکان مصرف رزرو مجدد به شناسه و منبع همان طرح محدود است. شاهد جایگزین صرفاً زمینهٔ مقایسه است. اولویت پس از حذف زمینهٔ نامعلوم باید بازبینی شود. تأییدهای قبلی و درخواست‌های زنده به این نسخه منتقل نمی‌شوند.

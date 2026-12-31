@@ -117,6 +117,8 @@ def agreement(rows, reviewer_a, reviewer_b):
             "disagreements":disagreements,"note":"Independent LLM agreement only. Not accuracy, market representativeness, or human gold validation."}
 
 def scorecard(rows, proposal, *, apply_credibility=True):
+    from .evidence_authority import require_bound_inputs
+    require_bound_inputs(rows)
     """No speculative ranking if required criteria unknown; not a profit forecast."""
     rows = unique_rows(rows)
     ids = {r['evidence_id'] for r in rows}

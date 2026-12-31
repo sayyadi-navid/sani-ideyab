@@ -3,6 +3,7 @@
 No embedded language model: the host supplies semantic coding and proposals.
 The engine builds bounded discovery plans and checks evidence and scope.
 """
+from . import secure_io as sio
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 import json
@@ -122,7 +123,7 @@ def prepare_open(scope):
             "note":"Diverse search families, not pre-ranked ideas. Host may expand taxonomy and semantic phrases within scope; no demand claim."}
 
 def open_init(scope,workspace):
-    w=Path(workspace);w.mkdir(parents=True,exist_ok=True)
+    w=Path(workspace);sio.mkdir(w)
     plan=prepare_open(scope)
     f=w/"open-plan.json"
     if f.exists():
@@ -138,7 +139,7 @@ def open_init(scope,workspace):
       "Code evidence via selected sample; never claim sales from installs or spend from asking budgets.",
       "Validate with scorecard criteria; unknown remains null, real payment evidence required for paid claim.",
       "No automatic BUILD; promote selected hypothesis into specific-idea feasibility workspace.",
-      "Report quality 1.5: classify exact output targets, keep unsupported assertions and proposals distinct; run report-review with exact record hashes."]})
+      "Report quality 1.5: classify exact output targets, keep unsupported assertions and proposals distinct; run report-review with exact record hashes. Version 1.6: adaptive-init/step/export before assess, job-level targets and bounded coverage receipts; compile canonical decision dossier after selection."]})
     return plan
 
 def open_discover(workspace,*,confirmed=False,scan_function=run_scan):
@@ -287,6 +288,8 @@ def balanced_sample(rows,assignments,*,max_per_area=18,max_per_scope=6):
     return selected,{"areas":report,"selected":len(selected),"available":len(rows),"note":"Deterministic stratified selection; cap per product across storefronts; not random or population prevalence."}
 
 def assess_open(scope,rows,assignments,proposal):
+    from .evidence_authority import require_bound_inputs
+    require_bound_inputs(rows or ())
     scope=scope_contract(scope)
     raw_audit=audit(rows)
     if raw_audit["rejected"]:raise ValueError("invalid evidence")

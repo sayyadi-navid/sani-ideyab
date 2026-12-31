@@ -9,6 +9,8 @@ def provider(source):
     return source
 
 def execute(plan, ledger, *, source=None, transport=request_once, sleep=time.sleep):
+    from .execution import require_replay,replay
+    require_replay(transport)
     ledger.init(plan)
     blocked={provider(j["source"]) for j in ledger.status(plan.run_id)["jobs"] if j["status"]=="blocked"}
     for job in plan.jobs:
@@ -29,7 +31,7 @@ def execute(plan, ledger, *, source=None, transport=request_once, sleep=time.sle
                 break
             payload=adapters.bazaar_payload(job,page,plan.run_id)
             page_transport=(lambda u,c:transport(u,c,payload=payload)) if payload is not None else transport
-            response = fetch_with_retry(url, ctype, delay=plan.retry_delay, max_attempts=plan.max_attempts, transport=page_transport, sleep=sleep, on_attempt=lambda r: ledger.attempt(plan.run_id, job.id, page, r))
+            response = fetch_with_retry(url, ctype, delay=plan.retry_delay, max_attempts=plan.max_attempts, transport=replay(page_transport), sleep=sleep, on_attempt=lambda r: ledger.attempt(plan.run_id, job.id, page, r))
             if response.status != 'ok':
                 ledger.fail(plan.run_id, job.id, page, response.status, response.reason or 'source_error')
                 if response.status=='blocked':blocked.add(provider(job.source))

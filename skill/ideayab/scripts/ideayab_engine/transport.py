@@ -5,6 +5,7 @@ Mano (public method, independently implemented). A single canonical same-origin
 redirect with unchanged query is permitted; access challenges are never followed.
 """
 from dataclasses import dataclass, replace
+from hashlib import sha256
 from http.cookiejar import CookieJar
 import json
 import re
@@ -36,6 +37,33 @@ class Result:
     retryable: bool = False
     reason: str | None = None
     retry_after: str | None = None
+    received_bytes: int | None = None
+    observed_url: str | None = None
+    wire_sha256: str | None = None
+    utf8_bom: bool | None = None
+
+
+def verify_response(record, text):
+    """Check the original response, including an optional leading UTF-8 BOM.
+
+    This is integrity, not authority to attach a review. Only the HTTP reader
+    supplies the wire observation. Offline strings do not acquire this label.
+    """
+    if record.get("execution_kind")!="native_http" or record["task"]["provider"] not in ("myket","bazaar"):
+        if "wire" in record:
+            raise ValueError("unexpected HTTP observation")
+        return
+    wire=record.get("wire")
+    if not isinstance(text,str) or not isinstance(wire,dict) or type(wire.get("utf8_bom")) is not bool:
+        raise ValueError("missing original response digest")
+    decoded=text.encode("utf-8")
+    raw=(b"\xef\xbb\xbf" if wire["utf8_bom"] else b"")+decoded
+    if (wire.get("size")!=len(raw) or record["resource_used"].get("receive_bytes")!=len(raw)
+            or record["resource_used"].get("retain_bytes")!=len(decoded)
+            or wire.get("sha256")!=sha256(raw).hexdigest()
+            or record.get("body_sha256")!=sha256(decoded).hexdigest()):
+        raise ValueError("response bytes changed")
+
 
 def approved(url: str) -> bool:
     try:
@@ -59,37 +87,50 @@ def canonical_target(url: str, loc: str) -> str | None:
         return None
     return None
 
-def _get(url, content, opener, headers=None, permit_redirect=True, payload=None) -> Result:
+def _get(url, content, opener, headers=None, permit_redirect=True, payload=None, timeout=15) -> Result:
     if not approved(url):
         return Result("invalid", reason="unapproved_url")
+    # Concrete HTTP openers must spend the caller's one-use grant. This also
+    # protects direct calls to the helper and any attempted second redirect.
+    from .execution import consume,MemoryOpener
+    if type(opener) is not MemoryOpener:
+        consume(url,content,payload,timeout)
+        permit_redirect=False
     headers = {"Accept":"application/json" if content == "json" else "text/html", **(headers or {})}
     try:
         data = json.dumps(payload).encode('utf-8') if payload is not None else None
-        with opener.open(Request(url, headers=headers, data=data), timeout=15) as rsp:
+        req=Request(url,headers=headers,data=data)
+        with (MemoryOpener.open(opener,req,timeout) if type(opener) is MemoryOpener else opener.open(req,timeout=timeout)) as rsp:
             status = rsp.status
             ct = rsp.headers.get("Content-Type","").lower()
             valid = "json" in ct if content == "json" else "html" in ct
             if not valid:
                 return Result("unavailable", http_status=status, reason="unexpected_content_type")
-            raw = rsp.read(MAX_BYTES + 1)
-            if len(raw) > MAX_BYTES:
-                return Result("unavailable", http_status=status, reason="size_limit")
+            from .execution import read_limit
+            cap=read_limit(MAX_BYTES)
+            raw=rsp.read(cap)
+            if len(raw)>=cap:
+                return Result("unavailable", http_status=status, reason="size_limit", received_bytes=len(raw))
+            wire_sha256=sha256(raw).hexdigest()
+            utf8_bom=raw.startswith(b"\xef\xbb\xbf")
             try:
                 body = raw.decode("utf-8-sig")
             except UnicodeError:
-                return Result("unavailable", http_status=status, reason="encoding")
+                return Result("unavailable", http_status=status, reason="encoding", received_bytes=len(raw))
             if content == "html" and any(marker in body.lower() for marker in ("verify you are human", "access denied", "captcha challenge")):
-                return Result("blocked", http_status=status, reason="access_challenge")
-            return Result("ok", body=body, http_status=status)
+                return Result("blocked", http_status=status, reason="access_challenge", received_bytes=len(raw))
+            return Result("ok", body=body, http_status=status,received_bytes=len(raw),
+                          wire_sha256=wire_sha256, utf8_bom=utf8_bom,
+                          observed_url=rsp.geturl() if callable(getattr(rsp,"geturl",None)) else None)
     except HTTPError as exc:
         after = exc.headers.get("Retry-After") if exc.headers else None
         if exc.code in BLOCKED:
             return Result("blocked", http_status=exc.code, reason="access_or_rate_limit", retry_after=after)
-        if permit_redirect and exc.code in REDIRECTS:
+        if exc.code in REDIRECTS:
             loc = exc.headers.get("Location","") if exc.headers else ""
             target = canonical_target(url,loc)
-            if target:
-                response = _get(target, content, opener, headers, permit_redirect=False)
+            if target and permit_redirect:
+                response = _get(target, content, opener, headers, permit_redirect=False, timeout=timeout)
                 if response.status == "ok":
                     return replace(response, reason="canonical_redirect_ok")
                 return response
@@ -105,9 +146,11 @@ def _get(url, content, opener, headers=None, permit_redirect=True, payload=None)
     except (TimeoutError, socket.timeout, URLError, OSError):
         return Result("unavailable", retryable=True, reason="transport_error")
 
-def request_once(url: str, content: str, opener=None, *, payload=None) -> Result:
+def request_once(url: str, content: str, opener=None, *, payload=None, allow_canonical_redirect=True, timeout=15) -> Result:
     if not approved(url):
         return Result("invalid", reason="unapproved_url")
+    if type(timeout) not in (int,float) or not 0 < timeout <= 15:
+        return Result("invalid",reason="invalid_timeout")
     u = urlsplit(url)
     if u.hostname == "api.cafebazaar.ir":
         # Explicitly allow only the public, read-only ReviewRequest operation.
@@ -124,7 +167,7 @@ def request_once(url: str, content: str, opener=None, *, payload=None) -> Result
         except (ValueError,TypeError,KeyError):
             return Result("invalid",reason="unapproved_bazaar_request")
         headers={"Content-Type":"application/json","Origin":"https://cafebazaar.ir","Referer":"https://cafebazaar.ir/app/"+q["packageName"]}
-        return _get(url,"json",opener or build_opener(NoRedirect()),headers,permit_redirect=False,payload=payload)
+        return _get(url,"json",opener or build_opener(NoRedirect()),headers,permit_redirect=False,payload=payload,timeout=timeout)
     if payload is not None:
         return Result("invalid",reason="post_not_allowed")
     if u.hostname == "api.digikala.com":
@@ -135,21 +178,23 @@ def request_once(url: str, content: str, opener=None, *, payload=None) -> Result
         source = f"https://www.digikala.com/product/dkp-{pid}/"
         # Temporary cookies from only this public anonymous visit; no persisted or account cookies.
         opener = opener or build_opener(HTTPCookieProcessor(CookieJar()), NoRedirect())
-        public = _get(source, "html", opener)
+        public = _get(source, "html", opener, timeout=timeout)
         if public.status != "ok":
             return replace(public, reason=f"public_product_{public.reason or public.status}")
         headers = {"x-web-client":"desktop","x-web-client-id":"web",
                    "Origin":"https://www.digikala.com","Referer":source}
-        result = _get(url, content, opener, headers)
+        result = _get(url, content, opener, headers, timeout=timeout)
         if result.status == "ok":
             return replace(result, reason="anonymous_product_context" +
                            ("_canonical_redirect" if result.reason=="canonical_redirect_ok" else ""))
         return result
-    return _get(url, content, opener or build_opener(NoRedirect()))
+    return _get(url, content, opener or build_opener(NoRedirect()), permit_redirect=allow_canonical_redirect, timeout=timeout)
 
 def fetch_with_retry(url, content, *, delay=30, max_attempts=2, transport=request_once,
                      sleep=time.sleep, on_attempt=lambda result:None):
     """Retry transient faults only. Honor Retry-After; stop on dates or long waits."""
+    from .execution import require_replay
+    require_replay(transport)
     for attempt in range(1, max_attempts+1):
         result = transport(url, content)
         on_attempt(result)

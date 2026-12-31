@@ -1,4 +1,5 @@
 """Extract a bounded sample from public HTML, no auth, no retries or identity harvesting."""
+from ideayab_engine.secure_io import write as write_local
 import argparse
 import datetime as dt
 import json
@@ -6,7 +7,7 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, urlsplit
-from urllib.request import Request, urlopen
+# Collection is archive-only. No HTTP client is imported.
 from urllib.error import HTTPError, URLError
 from collect import now, normalize_date
 LIMIT=8_000_000
@@ -61,7 +62,13 @@ class Document(HTMLParser):
 
 def record(source,key,url,kind,body,idx,rid=None,stars=None,date=None,**extra):
     if not isinstance(body,str) or not body.strip(): return None
-    return dict(schema_version=1,evidence_id=f"{source}:{key}:{rid or idx}",source=source,source_id=str(rid) if rid is not None else None,url=url,observed_at=now(),published_at=normalize_date(date),market="IR",kind=kind,text=body.strip(),scope=key,dataset="real",stars=stars if type(stars) is int and 1<=stars<=5 else None,**extra)
+    row = dict(schema_version=1,evidence_id=f"{source}:{key}:{rid or idx}",source=source,source_id=str(rid) if rid is not None else None,url=url,observed_at=now(),published_at=normalize_date(date),market="IR",kind=kind,text=body.strip(),scope=key,dataset="real",stars=stars if type(stars) is int and 1<=stars<=5 else None,**extra)
+    if kind in ('review','question'):
+        if date is not None and 'published_at_raw' not in row:row['published_at_raw']=date
+        # Low-level parse preserves historical raw extraction semantics.
+        # The adapter and standalone ingest normalize before writing evidence.
+    return row
+
 
 def ts_millis(value):
     if type(value) not in (int,float): return None
@@ -78,21 +85,7 @@ def plain(body):
 def parse(source,key,html,page=1):
     url=source_url(source,key,page);doc=Document();doc.feed(html);rows=[];reported=None;counter_type=None;notes=[]
     if source in ("bazaar","myket"):
-        for blob in doc.jsons():
-            for app in blob if isinstance(blob,list) else [blob]:
-                if not isinstance(app,dict) or app.get("@type")!="SoftwareApplication":continue
-                if urlsplit(app.get("url","")).path.rstrip("/")!="/app/"+key:continue
-                ag=app.get("aggregateRating",{})
-                reported=ag.get("reviewCount") if ag.get("reviewCount") is not None else ag.get("ratingCount")
-                counter_type="reviewCount" if ag.get("reviewCount") is not None else "ratingCount"
-                if source=="myket":
-                    for i,r in enumerate(app.get("review",[]),1):
-                        rows.append(record(source,key,url,"review",r.get("reviewBody"),i,stars=(r.get("reviewRating") or {}).get("ratingValue"),date=r.get("datePublished")))
-        if source=="bazaar":
-            for i,a in enumerate(doc.articles,1):
-                date=next((x for x in a["spans"] if re.fullmatch(r"[\d]{4}/[\d]{2}/[\d]{2}",x)),None)
-                rows.append(record(source,key,url,"review"," ".join(a["paras"]),i,stars=a["stars"],published_at_raw=date,calendar="jalali" if date else None))
-        notes.append("First visible/structured review sample; no complete pagination. Rating counts may differ from text counts.")
+        raise ValueError("unattested native review archive; use schema 5 with a bound profile and source receipt")
     elif source=="basalam":
         pid=key.split("/")[-1]
         for state in doc.jsons("__NEXT_DATA__"):
@@ -138,13 +131,9 @@ def parse(source,key,html,page=1):
     return rows,{"source":source,"key":key,"url":url,"status":"sample_read" if rows else "no_usable_text","observed_at":now(),"reported_count":reported,"counter_type":counter_type,"extracted":len(rows),"notes":notes}
 
 def fetch(url):
-    with urlopen(Request(url,headers={"Accept":"text/html"}),timeout=15) as response:
-        b=response.read(LIMIT+1)
-        if len(b)>LIMIT:raise ValueError("HTML exceeds limit")
-        if "html" not in response.headers.get("Content-Type","").lower():raise ValueError("non-HTML response")
-        # No cross-site redirects used for parsing.
-        if urlsplit(response.geturl()).hostname!=urlsplit(url).hostname:raise ValueError("unexpected host")
-        return b.decode("utf-8-sig")
+    from ideayab_engine.execution import archive_only
+    archive_only()
+
 def main():
     a=argparse.ArgumentParser(description=__doc__)
     a.add_argument("source",choices=["bazaar","myket","basalam","karlancer","ponisha"]);a.add_argument("key")
@@ -161,12 +150,14 @@ def main():
             html=b.decode("utf-8-sig");method="captured_html"
         else:html=fetch(url);method="live_html"
         rows,log=parse(opt.source,opt.key,html);log["method"]=method
+        from evidence import normalize_ingest_date
+        rows=[normalize_ingest_date(r) for r in rows]
     except HTTPError as e:
         rows=[];log={"source":opt.source,"url":url,"status":"blocked" if e.code in (401,403,429,490) else "unavailable","http_status":e.code,"extracted":0}
     except (URLError,TimeoutError,ValueError,TypeError,KeyError,AttributeError,OSError) as e:
         rows=[];log={"source":opt.source,"url":url,"status":"unavailable","error":type(e).__name__,"extracted":0}
-    Path(opt.output).write_text("".join(json.dumps(r,ensure_ascii=False)+"\n" for r in rows),encoding="utf-8")
-    Path(opt.log).write_text(json.dumps(log,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    write_local(opt.output,"".join(json.dumps(r,ensure_ascii=False)+"\n" for r in rows))
+    write_local(opt.log,json.dumps(log,ensure_ascii=False,indent=2)+"\n")
     print(json.dumps(log,ensure_ascii=False))
     return 0 if log["status"]=="sample_read" else 2
 if __name__=="__main__":raise SystemExit(main())

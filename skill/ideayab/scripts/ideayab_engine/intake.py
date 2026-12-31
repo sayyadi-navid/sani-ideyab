@@ -118,8 +118,8 @@ def intake(data):
                              "reference": answers["reference"],
                              "refresh_target": answers["refresh_target"],
                              "requires_verified_previous_artifacts": True,
-                             "next": "monitor-run only with valid due plan and receipt" if answers["refresh_target"] == "growth"
-                             else "recheck fresh evidence; preserve prior report and compare"}]
+                             "execution_policy":{"first_collection":"market-plan","live_monitor":False,"scheduler_authorized":False},
+                             "next": "Verify the previous checkpoint and due time, then approve a separate scoped refresh. No scheduler."}]
         return result
     depth = answers["depth"]
     area_count, queries, details, reviews = DEPTHS[depth]
@@ -175,5 +175,15 @@ def intake(data):
                     raise ValueError("areas require scope-specific area_definitions")
                 route.update(action="prepare_scope", input=scope,
                              next="host generates >=2 relevant area_definitions; run intake again")
+        # Additive route policy: preserve legacy research-init/open-init contract.
+        direct = market == "IR" and answers["platform"] in ("android", "mixed") and mode in ("feasibility","discovery")
+        route["execution_policy"] = {"first_collection": "market-plan",
+            "direct_store_attempts_required": direct,
+            "providers": ["bazaar", "myket"] if direct else ["host"],
+            "indexed_snippets_are_not_direct_reviews": True,
+            "publisher_and_job_review_required": True,
+            "user_followup_required_for_depth": False,
+            "status_without_execution": "not_started",
+            "preferred_research_schema": 5, "preferred_collection": "market-research", "budget_choice_required": True}
         result["routes"].append(route)
     return result

@@ -1,4 +1,5 @@
 """Resumable research workspace and report compiler; no embedded LLM or network by default."""
+from . import secure_io as sio
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -20,10 +21,7 @@ def read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8-sig"))
 
 def atomic_text(path, text):
-    path = Path(path)
-    temp = path.with_name(path.name + ".tmp")
-    temp.write_text(text, encoding="utf-8")
-    temp.replace(path)
+    sio.write(path,text,rotate=True)
 
 def emit(path, value):
     atomic_text(path, json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False)+"\n")
@@ -55,13 +53,13 @@ def validate_brief(data):
 def init_workspace(brief, workspace):
     brief=validate_brief(brief)
     w=Path(workspace)
-    w.mkdir(parents=True,exist_ok=True)
+    sio.mkdir(w)
     b=w/"brief.json"
     if b.exists() and fingerprint(read_json(b)) != fingerprint(brief):
         raise ValueError("different research brief: use a new workspace")
     if not b.exists():
         emit(b,brief)
-    (w/"inputs").mkdir(exist_ok=True)
+    sio.mkdir(w/"inputs")
     request={"schema_version":1,"brief":brief,
              "stages":["identify competitors and public access","collect and retain provenance",
                        "balanced review/claim analysis","competitive coverage, product backlog, economics",
@@ -69,6 +67,7 @@ def init_workspace(brief, workspace):
              "analyst_documents":["annotations.json","claims.json","opportunity.json","competitor-matrix.json",
                                   "product-blueprint.json","competition.json"]+(["business-scenarios.json"] if brief.get("business_plan",True) else []),
              "optional_credibility_document":"credibility.json",
+             "adaptive_contract":"adaptive-init / adaptive-step / adaptive-export: plan bounded job-level queries, collect actual receipts, stop explicitly; then compile fresh inputs and canonical dossier",
              "report_quality_contract":"report-quality-1.5-v1: classify exact output targets; use report-review with record hashes; missing semantic review stays open.",
              "rules":["Separate IR and GLOBAL and real from synthetic.",
                       "Version 1.4: submit identity_registry and typed claims bound to exact records/targets; missing receipts are unverified, not zero data.",
@@ -106,6 +105,8 @@ def compile_workspace(workspace, *, evidence_path=None, quality_function=None):
     if not source.exists():
         raise ValueError("evidence file missing; collect or import first")
     rows=read_rows(source)
+    from .evidence_authority import require_bound_inputs
+    require_bound_inputs(rows)
     raw=audit(rows)
     if raw["rejected"]:
         raise ValueError("invalid evidence rows; audit before compiling")
@@ -187,6 +188,18 @@ def compile_workspace(workspace, *, evidence_path=None, quality_function=None):
             "limitations":["Structural checks do not prove semantic accuracy or commercial success.",
                            "There is no embedded LLM/API. Host analyst and separate reviewer supply judgments.",
                            "Source observations and scenarios are not forecasts or complete censuses."]}
+    # Recompile is not fresh semantic review. Preserve explicit stale derivative list.
+    previous_path=w/"report.json"
+    if previous_path.exists():
+        previous=read_json(previous_path)
+        old=previous.get("inputs_sha256",{})
+        changed=[k for k in ("brief.json","evidence.jsonl","credibility.json") if old.get(k)!=hashes.get(k)]
+        stale=sorted(k for k in documents if changed and k in hashes and old.get(k)==hashes[k])
+        if stale:
+            report["input_freshness"]={"status":"review_required","changed_inputs":changed,"stale_analyst_documents":stale,
+              "action":"Re-evaluate against exact new records and submit fresh semantic review; byte-identical content may only be retained with explicit review."}
+            if report["status"]!="blocked":report["status"]="review_required"
+            report["limitations"].append("Unchanged analyst inputs after upstream change are stale until re-reviewed.")
     from .report_quality import attach
     if isinstance(claims,dict):
         report["claim_targets"]=claims.get("claims",[])
@@ -313,7 +326,7 @@ def discover_workspace(workspace, manifest, *, public_access_confirmed=False,
         from .discovery import discover
         discover_function=discover
     receipts=w/"discovery"
-    receipts.mkdir(exist_ok=True)
+    sio.mkdir(receipts)
     records=[]
     summaries=[]
     for job in jobs:

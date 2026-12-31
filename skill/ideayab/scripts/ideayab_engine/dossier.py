@@ -445,12 +445,14 @@ def _check_profile(proposal):
         out[k]=_texts(details[k],k,3,20) if k=="core_loop" else _text(details[k],k)
     return out
 
-def validate_dossier(rows,prior,proposal):
+def validate_dossier(rows,prior,proposal,*,market_receipt=None):
     """Audit host-supplied dossier against matching validated prior report.
 
     Free-text design, success criteria and assumptions are hypotheses/plans,
     never performed work or commercial proof. Return redacted link registry.
     """
+    from .evidence_authority import require_bound_inputs
+    require_bound_inputs(rows,market_receipt)
     proposal=_object(proposal,"proposal");_schema(proposal,"proposal")
     for field in ("title","market","dataset","mode","profile"):
         _text(proposal.get(field),field)
@@ -560,6 +562,9 @@ def validate_dossier(rows,prior,proposal):
     result['credibility']['raw_replay']=representation(rows)['raw_replay']
     if 'quality_plan' in proposal:
         result['quality_plan']=validate_plan(proposal['quality_plan'], result)
+    if any(x.get("representation")=="public_review_text" for x in rows):
+        from .claims import validate_report
+        validate_report(result,market_receipt["scope"],{x["evidence_id"]:x for x in rows})
     return attach(result, rows, 'dossier')
 
 
@@ -690,7 +695,10 @@ def render_dossier(result):
         if qp.get("persona"):
             lines.append("پرسونای فرضی و آزمون مرتبط: "+_md(qp["persona"]))
         for m in qp.get("measurements",[]):
-            lines.append("- "+_md(m["target_id"])+" / "+_md(m["target"])+": "+_md(m["measure"])+" "+_md(m["operator"])+" "+_md(m["threshold"])+" "+_md(m["unit"])+"؛ نمونه: "+_md(m["sample_size"])+"؛ جامعه: "+_md(m["population"])+"؛ روش: "+_md(m["method"]))
+            if m.get("kind") == "observable":
+                lines.append("- "+_md(m["target_id"])+" / "+_md(m["target"])+": "+_md(m["expected"])+"؛ جامعه: "+_md(m["population"])+"؛ روش: "+_md(m["method"]))
+            else:
+                lines.append("- "+_md(m["target_id"])+" / "+_md(m["target"])+": "+_md(m["measure"])+" "+_md(m["operator"])+" "+_md(m["threshold"])+" "+_md(m["unit"])+"؛ نمونه: "+_md(m["sample_size"])+"؛ جامعه: "+_md(m["population"])+"؛ روش: "+_md(m["method"]))
         for k,v in qp.get("domain_controls",{}).items():
             lines.append("- "+_md(k)+": "+_md(v["proposal"])+"؛ آزمون: "+_refs(v["validation_ids"]))
     if r.get("report_quality"):

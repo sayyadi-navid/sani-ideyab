@@ -1,6 +1,7 @@
 """Bounded read-only collector for public JSON endpoints. Verify access permission first.
 Records partial/blocked runs, never bypasses access checks. Does not log user names.
 """
+from ideayab_engine.secure_io import write as write_local
 import argparse
 import datetime as dt
 import json
@@ -8,17 +9,14 @@ import re
 import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+# Collection is archive-only. No HTTP client is imported.
 
 MAX_BYTES=5_000_000
 def now(): return dt.datetime.now(dt.timezone.utc).isoformat()
 def fetch(url):
-    with urlopen(Request(url,headers={"Accept":"application/json"}),timeout=15) as response:
-        raw=response.read(MAX_BYTES+1)
-        if len(raw)>MAX_BYTES: raise ValueError("response exceeds cap")
-        content=response.headers.get("Content-Type","")
-        if "json" not in content.lower(): raise ValueError("non-JSON response; possibly restricted")
-        return json.loads(raw)
+    from ideayab_engine.execution import archive_only
+    archive_only()
+
 def parse(source,product,page,data):
     if source=="digikala-reviews" or source=="digikala-questions":
         d=data["data"]; pager=d["pager"]
@@ -47,6 +45,9 @@ def normalize_date(value):
     try: dt.datetime.fromisoformat(value.replace("Z","+00:00")); return value
     except ValueError: return None
 def collect(source,product,pages,fetcher=fetch,sleep=time.sleep):
+    from ideayab_engine.execution import require_replay
+    require_replay(fetcher)
+    from evidence import normalize_ingest_date
     if not 1<=pages<=5: raise ValueError("pages must be 1..5")
     seen=set(); records=[]; log=[]
     for page in range(1,pages+1):
@@ -56,7 +57,7 @@ def collect(source,product,pages,fetcher=fetch,sleep=time.sleep):
             for rid,body,date,stars in rows:
                 if not isinstance(body,str) or not body.strip() or rid in seen: continue
                 seen.add(rid); added+=1
-                records.append(dict(schema_version=1,evidence_id=f"{source}:{product}:{rid}",source=source.split("-")[0],source_id=rid,url=public,observed_at=stamp,published_at=normalize_date(date),market="IR",kind=kind,text=body.strip(),scope=product,dataset="real",stars=stars if type(stars) is int and 1<=stars<=5 else None))
+                records.append(normalize_ingest_date(dict(schema_version=1,evidence_id=f"{source}:{product}:{rid}",source=source.split("-")[0],source_id=rid,url=public,observed_at=stamp,published_at=normalize_date(date),published_at_raw=date,market="IR",kind=kind,text=body.strip(),scope=product,dataset="real",stars=stars if type(stars) is int and 1<=stars<=5 else None)))
             log.append(dict(page=page,status="read",reported_total=total,received=len(rows),new_usable=added))
             if not added: break
             if type(total) is int and len(seen)>=total: break
@@ -77,8 +78,8 @@ def main():
     if not a.public_access_confirmed: p.error("verify public access and source terms first")
     if Path(a.output).resolve()==Path(a.log).resolve(): p.error("output and log paths must differ")
     records,log=collect(a.source,a.product,a.pages)
-    Path(a.output).write_text("".join(json.dumps(r,ensure_ascii=False)+"\n" for r in records),encoding="utf-8")
-    Path(a.log).write_text(json.dumps(log,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    write_local(a.output,"".join(json.dumps(r,ensure_ascii=False)+"\n" for r in records))
+    write_local(a.log,json.dumps(log,ensure_ascii=False,indent=2)+"\n")
     print(json.dumps(log,ensure_ascii=False))
     return 0 if log["status"]=="sample_read" else 2
 if __name__=="__main__": raise SystemExit(main())

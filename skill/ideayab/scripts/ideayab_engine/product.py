@@ -29,6 +29,8 @@ def provenance(reference):
         raise ValueError("ISO observed_at required") from exc
 
 def product_blueprint(rows, blueprint):
+    from .evidence_authority import require_bound_inputs
+    require_bound_inputs(rows or ())
     if not isinstance(blueprint, dict) or blueprint.get("schema_version") != 1:
         raise ValueError("blueprint schema_version must be 1")
     index = {r["evidence_id"]: r for r in rows}
@@ -141,6 +143,8 @@ def product_blueprint(rows, blueprint):
                     "Counts are selected references, not market prevalence, verified feature absence or independent buyers."}
 
 def competitor_matrix(matrix, *, rows=None, registry=None, ledger=None):
+    from .evidence_authority import require_bound_inputs
+    require_bound_inputs(rows or ())
     """Count explicitly researched feature states; no inference from omissions."""
     if not isinstance(matrix, dict) or matrix.get("schema_version") != 1:
         raise ValueError("matrix schema_version must be 1")
@@ -149,6 +153,7 @@ def competitor_matrix(matrix, *, rows=None, registry=None, ledger=None):
         raise ValueError("competitors list required")
     ids = set()
     for c in competitors:
+        require_bound_inputs([c])
         cid = required_text(c.get("id"), "competitor ID")
         if cid in ids:
             raise ValueError("duplicate competitor ID")
