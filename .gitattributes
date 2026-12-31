@@ -1,4 +1,6 @@
 * text=auto eol=lf
 *.png -text
+*.gif -text
+*.webp -text
 *.zip -text
 *.whl -text

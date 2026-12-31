@@ -1,6 +1,10 @@
-# Sani | IdeYab · Chat guide · 1.11.4
+# Sani | IdeYab · Chat guide · 1.11.5
 
-Stable release • نسخهٔ پایدار · Text workflow only. No live permission.
+Stable release • نسخهٔ پایدار · [حضور سانی در پیام‌ها | Display Sani in chat](skill/ideayab/references/presence.md)
+
+در گفت‌وگو با اسکیل، نخستین پیام با خوش‌آمد سانی همراه است. برای دیدن مجموعه بگویید «ژست‌های سانی را نشان بده». برای تغییر شیوهٔ نمایش بگویید «فقط متن» یا «تصویر ثابت». هنگام تغییر مرحله، تصویر تازه را با متن وضعیت بخوانید.
+
+With the verified Skill, show the local greeting inline once. Use receipt-based poses for research updates. Keep the answer in text when no image surface is available. The chat guide alone grants no live permission.
 
 When using a local engine, check the exact private workspace before requesting execution approval.
 

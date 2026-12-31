@@ -1,29 +1,29 @@
-# Sani | IdeYab · v1.11.4 · Stable
+# Sani | IdeYab · v1.11.5 · Stable
 
 ## فارسی
 
-سانی جست‌وجوی عمومی بازار و مایکت، بررسی شرح محصول و خواندن نظرهای نمایان را از آماده‌سازی مرورگر جدا می‌کند.
+سانی با هشت حرکت تازه وارد گفت‌وگو می‌شود. از خوش‌آمد و فکر کردن تا بررسی شواهد، ژست هر پیام را وضعیت همان مرحله تعیین می‌کند.
 
-- با `sani-doctor` وضعیت پایتون، پوشهٔ پرونده و مرورگر را ببینید.
-- با `sani-browser-setup` درایور اختیاری مرورگر را در محیط جدا نصب کنید.
-- با `market-coverage` نتیجهٔ هر فروشگاه و کار باقی‌مانده را از همان پرونده بخوانید.
+- در یک گفت‌وگوی تازه اسکیل `ideayab` را انتخاب کنید و بنویسید «سانی سلام، ژست‌هایت را نشان بده».
+- تصویر را به‌صورت GIF یا WebP شفاف بگیرید. برای نمایش ثابت PNG و برای پاسخ نوشتاری «فقط متن» را انتخاب کنید.
+- با `ideayab sani-wizard --gallery --output poses.html` هر هشت حرکت را آفلاین ببینید.
 
-[نصب در ویندوز و لینوکس](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.4/docs/quickstart.fa.md) · [دریافت اسکیل](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-skill.zip)
+[نصب در ویندوز و لینوکس](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.5/docs/quickstart.fa.md) · [دریافت اسکیل](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.5/sani-ideyab-v1.11.5-skill.zip)
 
 ## English
 
-Plan Bazaar and Myket searches, read product pages and capture visible reviews independently of the browser setup.
+Sani now greets you with a wave. Eight animated poses accompany planning, research and decisions in conversations that support inline media.
 
-- Check Python, storage and browser readiness with `sani-doctor`.
-- Prepare an isolated driver with `sani-browser-setup` for interactive reviews.
-- Inspect verified progress by store with `market-coverage`.
+- Select the `ideayab` Skill in a new chat and ask “Sani, show me your poses”.
+- Choose a transparent GIF or WebP, a static PNG or a text response. The self-contained HTML card respects reduced motion.
+- Run `ideayab sani-wizard --gallery --output poses.html` to replay the gestures offline.
 
-[Quickstart](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.4/docs/quickstart.md) · [Install the skill](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.4/skill/ideayab/INSTALL.md)
+[Quickstart](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.5/docs/quickstart.md) · [Install the Skill](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.5/skill/ideayab/INSTALL.md)
 
 ## Files · فایل‌ها
 
-[Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-skill.zip) · [Wheel](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/ideayab_engine-1.11.4-py3-none-any.whl) · [Source](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-source.zip) · [Workflow preview](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-workflow-plugin.zip) · [Notes](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-notes.md) · [Source manifest](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-files.sha256) · [SHA-256](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.4/sani-ideyab-v1.11.4-SHA256SUMS.txt)
+[Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.5/sani-ideyab-v1.11.5-skill.zip) · [Wheel](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.5/ideayab_engine-1.11.5-py3-none-any.whl) · [Source](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.5/sani-ideyab-v1.11.5-source.zip) · [Workflow preview](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.5/sani-ideyab-v1.11.5-workflow-plugin.zip) · [Notes](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.5/sani-ideyab-v1.11.5-notes.md) · [Source manifest](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.5/sani-ideyab-v1.11.5-files.sha256) · [SHA-256](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.5/sani-ideyab-v1.11.5-SHA256SUMS.txt)
 
-Wheel • `ideayab_engine-1.11.4-py3-none-any.whl`
+Wheel • `ideayab_engine-1.11.5-py3-none-any.whl`
 
-SHA-256 • `810c80dd277cdc4227e4df95925736f7298e27c6ef632a871760978382a65f87`
+SHA-256 • `a7a6208b3ebfeb24e503bb665dd155e2505a9c8d922db81fb8f2ef6c52f9e070`

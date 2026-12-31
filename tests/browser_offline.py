@@ -168,4 +168,66 @@ class Local(unittest.TestCase):
         a=self.x.probe(2,'c'*64)
         self.assertEqual(a['probe_sha256'],self.x.probe(2,'c'*64)['probe_sha256'])
         self.assertEqual(self.tab.title(),'')
+
+    def test_chat_motion_and_reduced_preference(self):
+        import base64
+        from ideayab_engine import sani_wizard as wizard
+        from ideayab_engine.presence import verified
+        page = self.tab
+        page.set_viewport_size(dict(width=360,height=780))
+        page.emulate_media(reduced_motion='no-preference')
+        def frames(selector, expected):
+            target = page.locator(selector)
+            target.wait_for(state='visible')
+            target.evaluate('e=>e.decode()')
+            self.assertTrue(target.evaluate('(e,p)=>e.currentSrc.startsWith(p)', 'data:image/'+expected+';'))
+            box = target.bounding_box()
+            self.assertTrue(box and box['width'] > 64 and box['height'] > 64)
+            self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+            sample=lambda:page.screenshot(clip=box,animations='allow')
+            first=sample()
+            for _ in range(3):
+                page.wait_for_timeout(108)
+                if first!=sample():
+                    return True
+            return False
+        # A synthetic message surface. Only the image pixels can change in this clip.
+        data=base64.b64encode(verified('wave','gif')[1]).decode('ascii')
+        page.set_content(f'<article dir="rtl"><img alt="سلام سانی" src="data:image/gif;base64,{data}"><p>ایده را بررسی کنیم</p></article>')
+        self.assertTrue(frames('article img','gif'))
+        page.set_content(wizard.render(wizard.snapshot(state='thinking')))
+        self.assertTrue(frames('img.sani','webp'))
+        page.emulate_media(reduced_motion='reduce')
+        page.locator('img.sani').evaluate('e=>e.decode()')
+        self.assertFalse(frames('img.sani','png'))
+        self.assertFalse(page.evaluate('performance.getEntriesByType("resource").some(r=>/^https?:/.test(r.name))'))
+
+    def test_gallery_controls_and_accessibility(self):
+        from ideayab_engine.sani_gallery import gallery
+        page=self.tab
+        page.emulate_media(reduced_motion='no-preference')
+        page.set_content(gallery('en'))
+        buttons=page.get_by_role('button')
+        self.assertEqual(buttons.count(),8)
+        for i in range(8):
+            b=buttons.nth(i)
+            b.click()
+            active=page.locator('#show img')
+            active.evaluate('e=>e.decode()')
+            self.assertEqual(active.evaluate('e=>e.naturalWidth'),240)
+            self.assertEqual(b.get_attribute('aria-pressed'),'true')
+            self.assertIn(page.locator('#show b').inner_text(), b.inner_text())
+            self.assertEqual(page.locator('[aria-pressed="true"]').count(),1)
+        # Each local document opens in its own global scope.
+        page=page.context.new_page()
+        page.emulate_media(reduced_motion='reduce')
+        page.set_viewport_size(dict(width=320,height=700))
+        page.set_content(gallery())
+        page.get_by_role('button').nth(3).press('Enter')
+        active=page.locator('#show img')
+        active.evaluate('e=>e.decode()')
+        self.assertTrue(active.evaluate('e=>e.currentSrc.startsWith("data:image/png;")'))
+        self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+        self.assertEqual(page.locator('#show b').inner_text(),'پژوهش')
+
 if __name__=='__main__':unittest.main(verbosity=2)

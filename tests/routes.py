@@ -123,6 +123,8 @@ class Routes(unittest.TestCase):
         anchor=(self.case/'checkpoints/current.json').read_bytes()
         first=self.cli('market-coverage','--workspace',self.case)
         self.assertEqual(len(first['listings']),2)
+        self.assertNotEqual(first['presentation']['pose'],'celebrate')
+        self.assertFalse(first['presentation']['grants_authority'])
         self.assertEqual(first['inventory_sha256'],fingerprint(first['listings']))
         self.assertFalse(first['complete_market'] or first['dispatch_authorized'] or first['replay_allowed'])
         out=self.folder/'پیگیری.json'

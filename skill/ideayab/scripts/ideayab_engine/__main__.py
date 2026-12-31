@@ -384,7 +384,11 @@ def main(argv=None):
     msa.add_argument('snapshot');msa.add_argument('--output',required=True)
     msc=sub.add_parser('market-scope-audit',help='Offline stratified scope audit; exact attestation can restore pending work without extra authority')
     msc.add_argument('--workspace',required=True);msc.add_argument('--response');msc.add_argument('--output')
-    sw=sub.add_parser('sani-wizard',help='Offline branded HTML or accessible text snapshot');sw.add_argument('--receipt');sw.add_argument('--state',choices=['welcome','idle','research','thinking','waiting','evidence','complete','decision','blocked']);sw.add_argument('--output');sw.add_argument('--text-only',action='store_true');sw.add_argument('--no-mascot',action='store_true');sw.add_argument('--locale',choices=['fa','en'],default='fa')
+    sw=sub.add_parser('sani-wizard',allow_abbrev=False,help='Offline chat media, adaptive HTML or accessible text');sw.add_argument('--receipt');sw.add_argument('--state',choices=['welcome','idle','research','thinking','waiting','evidence','complete','decision','blocked']);sw.add_argument('--output');sw.add_argument('--text-only',action='store_true');sw.add_argument('--no-mascot',action='store_true');sw.add_argument('--locale',choices=['fa','en'],default='fa')
+    sw.add_argument('--gallery',action='store_true',help='Standalone local pose sampler, requires a new --output HTML file')
+    sw.add_argument('--chat-media',help='New local .gif, .webp or .png for one chat message')
+    sw.add_argument('--reduced-motion',action='store_true',help='Static image only, including exports')
+    sw.add_argument('--previous-state',choices=['welcome','idle','research','thinking','waiting','evidence','complete','decision','blocked'],help='Skip duplicate poses in this conversation')
     sw.add_argument('--stage-plan',help='Preview a verified tranche against the current research receipt')
     sw.add_argument('--confirm-plan',help='Explicit SHA-256 of the reviewed plan, for a choice file only')
     sw.add_argument('--choice-output',help='New file outside the workspace for the exact approval. Does not dispatch.')
@@ -441,7 +445,10 @@ def main(argv=None):
             return 0
         if args.cmd=='sani-workflow':
             from .workflow_intake import intake as preview_intake
-            write_output(preview_intake(load(args.input)))
+            from .presence import present
+            preview=preview_intake(load(args.input))
+            preview['presentation']=present('welcome' if preview['missing'] else 'thinking')
+            write_output(preview)
             return 0
         if args.cmd=='handoff-diagnostic':
             from .handoff import diagnostic
@@ -465,7 +472,7 @@ def main(argv=None):
             from .coverage_view import read
             if args.output and sio.checked(args.output).is_relative_to(sio.checked(args.workspace)):
                 raise ValueError('use a new output outside the case directory')
-            write_output(read(args.workspace),args.output)
+            write_output(read(args.workspace,with_presence=True),args.output)
             return 0
         if args.cmd=='host-capabilities':
             from .portable import inventory
@@ -609,6 +616,8 @@ def main(argv=None):
             from .sani_wizard import snapshot as wizard_snapshot
             from .coverage_view import summary as collection_summary
             summary_info={'public_coverage':collection_summary(result)} if result.get('native_page_analysis') else {}
+            from .presence import present, signal
+            summary_info['presentation']=present(signal(result))
             write_output(outcome(result)|summary_info|{'research_projection':project(result)}|{k:result[k] for k in ('status','stop_reason','used_requests','host_handoff')}|{'wizard':result.get('wizard'),**({'wizard_text':wizard_snapshot(result)['text']} if 'wizard_text' in result else {}),**({'workload_summary':{k:result['workload_plan'][k] for k in ('pdp_remaining_lower_bound','remaining_requests','remaining_engine_seconds','estimated_batches_by_operational_safety','feasible_inside_current_envelope')}} if 'workload_plan' in result else {})});return 2
         if args.cmd=='market-narrow-preview':
             from .market_research import preview_narrow
@@ -701,7 +710,29 @@ def main(argv=None):
         if args.cmd=='sani-wizard':
             from .sani_wizard import render, snapshot
             if args.receipt and args.output and Path(args.receipt).resolve()==Path(args.output).resolve():raise ValueError('cannot overwrite research receipt')
-            view=snapshot(load(args.receipt) if args.receipt else None,state=args.state,locale=args.locale)
+            from .presence import export_media
+            if args.gallery:
+                if (not args.output or Path(args.output).suffix.lower()!='.html'
+                        or any((args.receipt,args.state,args.text_only,args.no_mascot,args.stage_plan,
+                            args.confirm_plan,args.choice_output,args.previous_state,args.chat_media))):
+                    raise ValueError('gallery is a separate preview, use only --output, --locale and --reduced-motion')
+                from .sani_gallery import gallery
+                sio.write(Path(args.output),gallery(args.locale,args.reduced_motion))
+                write_output(dict(status='gallery_created',path=args.output,network_calls=0,
+                                  rendered_in_host=False,grants_authority=False))
+                return 0
+            if args.chat_media is not None and (not args.chat_media or args.output or args.text_only or args.no_mascot or
+                    args.stage_plan or args.confirm_plan or args.choice_output):
+                raise ValueError('chat media is a separate, read-only presentation mode')
+            mode='text' if args.text_only or args.no_mascot else 'reduce' if args.reduced_motion else 'auto'
+            view=snapshot(load(args.receipt) if args.receipt else None,state=args.state,
+                          locale=args.locale,mode=mode,previous=args.previous_state)
+            if args.chat_media:
+                if args.receipt and sio.checked(args.chat_media).is_relative_to(sio.checked(args.receipt).parent):
+                    raise ValueError('export media outside the receipt directory')
+                export=export_media(view['presentation'], args.chat_media)
+                write_output(view | export)
+                return 0
             if args.stage_plan or args.confirm_plan or args.choice_output:
                 from . import research110 as engine, staged_budget as sb
                 if not args.stage_plan or not args.receipt or bool(args.confirm_plan)!=bool(args.choice_output):
@@ -797,6 +828,8 @@ def main(argv=None):
             from .sani_wizard import snapshot as wizard_snapshot
             from .coverage_view import summary as collection_summary
             summary_info={'public_coverage':collection_summary(result)} if result.get('native_page_analysis') else {}
+            from .presence import present, signal
+            summary_info['presentation']=present(signal(result))
             write_output(outcome(result)|summary_info|{'research_projection':project(result)}|{k:result[k] for k in ('status','stop_reason','used_requests','stage_attempts','provider_attempts','blocked_providers','unavailable_providers','host_handoff')}|{'coverage':{k:v for k,v in result['coverage'].items() if k not in ('rows','raw_and_retained','identity')},'wizard':result.get('wizard'),**({'wizard_text':wizard_snapshot(result)['text']} if 'wizard_text' in result else {}),**({'workload_summary':{k:result['workload_plan'][k] for k in ('pdp_remaining_lower_bound','remaining_requests','remaining_engine_seconds','estimated_batches_by_operational_safety','feasible_inside_current_envelope')}} if 'workload_plan' in result else {})});return 2
         if args.cmd=='comprehensive':
             from .comprehensive import run as comprehensive_run

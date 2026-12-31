@@ -61,7 +61,7 @@ def summary(report, detail=False):
     return result
 
 
-def read(workspace):
+def read(workspace, *, with_presence=False):
     from .durable_checkpoint import DurableCheckpointStore
     from . import research110 as research, staged_budget, verified_head
     root = io.checked(workspace)
@@ -76,4 +76,8 @@ def read(workspace):
                 report['receipts']==state['receipts'] and
                 report['receipt_sha256']==fp({k:v for k,v in report.items() if k!='receipt_sha256'}),
                 'stale workspace projection, inspect the durable checkpoint')
-        return summary(report,detail=True)
+        result = summary(report,detail=True)
+        if with_presence:
+            from .presence import signal, present
+            result['presentation'] = present(signal(report))
+        return result
