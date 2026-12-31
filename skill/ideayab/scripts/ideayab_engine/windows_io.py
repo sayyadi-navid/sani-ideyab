@@ -231,11 +231,11 @@ def _handle(path, access, *, folder=False, create=False, share=FILE_SHARE_READ_W
             raise C.WinError(C.get_last_error())
         stack.callback(_close, h)
         item = _meta(h, folder)
-        if folder:
-            actual = C.create_unicode_buffer(32768)
-            size = _final(h, actual, len(actual), 0)
-            if not 0 < size < len(actual) or Path(actual.value) != Path(_native(path)):
-                raise ValueError('unexpected Windows directory identity')
+        expected = _native(path)
+        actual = C.create_unicode_buffer(max(512, 2 * len(expected) + 2))
+        size = _final(h, actual, len(actual), 0)
+        if not 0 < size < len(actual) or Path(actual.value) != Path(expected):
+            raise ValueError('unexpected Windows object identity')
         if access & READ_CONTROL:
             _owner(h)
         yield h, item

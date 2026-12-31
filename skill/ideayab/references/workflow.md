@@ -4,6 +4,7 @@
 
 | Step | Operator check | Stop or continue |
 |---|---|---|
+| Local readiness | Run `host-capabilities --workspace CASE` and check for `SUPPORTED`. Pass the same path to `market-plan CONFIG --workspace CASE`. | Resolve storage problems before asking for approval. The check never grants access. |
 | Intake and proposal | Use `sani-workflow` and `market-plan` with their respective input schemas. Check audience, tasks, sources, requests, retries, records, bytes and time. | Resolve missing inputs. Don't contact sources during planning. |
 | Authorization | In a separate, explicitly approved job use the exact schema 5 plan and its `approval_sha256`. Verify the configuration and public-access permission. | A different hash needs a new review. Preserve reservations and receipts. |
 | Product pages | Read the initial and active counts, outstanding reasons and ready subset in `pdp-queue.json`. Include late and secondary listings keyed by store plus package. | Rank determines order. Check the full description on each admitted page. Keep missing or blocked pages outstanding. |
@@ -19,6 +20,8 @@
 **Interpretation.** Keep full text observations in private storage. Summarize a need with supporting and opposing observations, scope, alternatives and a test. Nullable author, date or version limits inference. Do not assert current feature behavior, independent customer counts or demand from these records.
 
 ## فارسی
+
+ابتدا هویت `4NATIVE` و مسیر خصوصی را با `host-capabilities --workspace CASE` بررسی کن. همان مسیر را به `market-plan` بده. بدون تأیید قابلیت ذخیره روی مسیر واقعی از کاربر مجوز اجرا نگیر.
 
 ۱. در `intake` مخاطب، مسئله و دامنه را بررسی کن. در `market-plan` درخواست‌ها، زمان، تلاش مجدد، حجم و ظرفیت رکوردها را نشان بده. پیش از تماس، همان طرح و محدودهٔ مجاز را به تأیید کاربر برسان.
 

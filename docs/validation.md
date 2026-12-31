@@ -1,6 +1,6 @@
 # Package guide · راهنمای بسته‌ها
 
-[Linux quickstart](quickstart.md) · [نصب و اجرا](quickstart.fa.md) · [Release notes](release-notes.md)
+[Windows and Linux setup](../skill/ideayab/INSTALL.md) · [Quickstart](quickstart.md) · [نصب و اجرا](quickstart.fa.md) · [Release notes](release-notes.md)
 
 Choose the wheel for the Python CLI or the skill ZIP for a project. The workflow plugin turns a conversation into an intake preview. For a reproducible setup, use the named source archive, match its files against the source manifest and verify the download manifest before installation. Keep each research workspace outside the installation directory.
 

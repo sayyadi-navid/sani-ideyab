@@ -1,4 +1,8 @@
-# Offline quickstart · v1.11.2
+# Windows and Linux quickstart · 1.11.3.dev1
+
+Use the [native setup and offline check](../skill/ideayab/INSTALL.md) for this branch. Expect `4NATIVE` and `READY` in the exact workspace. On Windows choose local NTFS and native Python. The archived commands and hashes below apply only to the previous release.
+
+## Offline quickstart · v1.11.2
 
 [فارسی](quickstart.fa.md) · [Release downloads](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.2) · [Package guide](validation.md)
 

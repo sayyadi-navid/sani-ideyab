@@ -24,6 +24,14 @@ with tempfile.TemporaryDirectory() as tmp:
     env['IDEAYAB_OUTPUT_ROOT'] = str(Path(tmp).resolve())
     workspace = Path(tmp).resolve() / 'پرونده آزمایشی'
     inputs = root / 'examples' / 'config.json'
+    probe = subprocess.run([sys.executable,'-I','-S','-B', root/'check_native.py',
+                            '--workspace',workspace],capture_output=True,env=env,cwd=tmp,timeout=90)
+    report = json.loads(probe.stdout)
+    if probe.returncode or report.get('status') != 'READY' or report.get('network_calls') != 0:
+        raise RuntimeError(('skill verification failed',report))
+    if report.get('grants_authority') or list(workspace.iterdir()):
+        raise RuntimeError('preflight must not leave a study or grant')
+    print('Manifest and offline preflight verified', report['verified_files'])
     version = run('--build-info')
     if version != {'product': '1.11.3.dev1', 'build': '4NATIVE'}:
         raise RuntimeError('wrong skill version')

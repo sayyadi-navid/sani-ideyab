@@ -1,8 +1,12 @@
-# Sani | IdeYab · Chat guide · v1.11.2
+# Sani | IdeYab · Chat guide · 1.11.3.dev1
 
-[Stable • نسخهٔ پایدار](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.2) · Text workflow only. No live permission.
+Native test build • ساخت آزمایشی · Text workflow only. No live permission.
+
+When using a local engine, check the exact private workspace before requesting execution approval.
 
 ## فارسی
+
+در صورت دسترسی به موتور، پیش از درخواست تأیید اجرا، ذخیره‌سازی روی مسیر پرونده را آزمایش کنید.
 
 این متن را همراه درخواست خود به گفت‌وگو اضافه کنید. برای شروع می‌توانید بنویسید «می‌خواهم شمارش آفلاین موجودی را برای مغازه‌های کوچک بررسی کنم. فعلاً فقط طرح بررسی و آنچه هنوز نمی‌دانیم را بده.»
 

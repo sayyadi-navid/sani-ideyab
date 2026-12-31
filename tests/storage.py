@@ -63,6 +63,24 @@ class Native(unittest.TestCase):
         self.assertNotIn(b'Traceback', p.stderr)
         return json.loads(p.stdout or p.stderr or b'{}')
 
+    def test_persian_console_file_and_html(self):
+        # PowerShell can emit a UTF-8 BOM. Compare structured output, not glyphs.
+        cfg = self.root/'ورودی فارسی.json'
+        data = dict(mode='evaluate',idea='برنامه شمارش موجودی',audience='فروشنده',market='IR',platform='android')
+        io.publish(cfg,json.dumps(data,ensure_ascii=False).encode('utf-8-sig'))
+        with patch.dict(os.environ,PYTHONIOENCODING='cp1252'):
+            result = self.invoke('sani-workflow',cfg)
+            self.assertEqual(result['provided'],data)
+            self.assertFalse(result['grants_authority'])
+            page = self.root/'پیش نمایش.html'
+            view = self.invoke('sani-wizard','--state','welcome','--locale','fa','--output',page)
+            self.assertEqual(view['path'],str(page))
+            self.assertEqual(view['network_calls'],0)
+            html = io.read_bytes(page)
+            self.assertIn('rtl',html.decode('utf-8'))
+            self.invoke('sani-wizard','--state','welcome','--locale','en','--output',page,codes=(2,))
+            self.assertEqual(io.read_bytes(page),html)
+
     def test_preflight(self):
         r = self.invoke('host-capabilities','--workspace',self.work)
         self.assertEqual('SUPPORTED', r['storage']['workspace'])
@@ -111,6 +129,12 @@ class Native(unittest.TestCase):
                 short = canonical.parent/_dos_leaf(_short_path,canonical)
                 self.assertEqual(io.checked(short),canonical)
                 self.assertEqual(io.read_bytes(short/'sample'),io.read_bytes(dest))
+                file = canonical/'private long file name.json'
+                io.write(file,'original')
+                alias = canonical/_dos_leaf(_short_path,file)
+                if alias != file:  # short name creation is a volume policy
+                    self.assertRaises((OSError,ValueError),io.write,alias,'unsafe',rotate=True)
+                    self.assertEqual(io.read_bytes(file),b'original')
 
     def test_links(self):
         io.mkdir(self.work)

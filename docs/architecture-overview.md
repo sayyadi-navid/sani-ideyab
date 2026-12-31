@@ -6,12 +6,21 @@ The skill is a text workflow. The optional Python engine lives in [skill/ideayab
 
 | Boundary | Implementation | Check |
 |---|---|---|
+| Local persistence | `secure_io.py`, `posix_io.py`, `windows_io.py` | Check the actual volume, immutable writes, rotation, single writer, ownership and recovery before authorization. |
 | Intake and approval | `intake.py`, `execution.py`, `staged_budget.py` | Verify scope, purpose, targets and time. Re-estimation grants no extra work. |
 | Queue and recovery | `research110.py`, `discovery_frontier.py`, `durable_checkpoint.py` | Keep each store/package pair, including late arrivals. Reserve before dispatch. Preserve unresolved attempts. |
 | Page identity | `native_identity.py`, `listing_admission.py`, `pdp_validity.py` | Compare the observed page with the requested product. Hold conflicts and incomplete descriptions. |
 | Proposed competitors | `scope_relevance.py`, `application_role.py` | Inspect the full description for use and audience. Review the underlying clauses for wrong actors, negation or ambiguity. |
 | Text and provenance | `public_page.py`, `public_walk.py`, `review_snapshot.py`, `review_archive.py` | Preserve each observation. Match complete text conservatively. Record repeats, changes, missing controls and gaps. |
 | Decision | `research_intelligence.py`, `decision.py`, `sharing.py` | Check evidence references, counters, permissions and unknowns before any decision or share. |
+
+## Native storage contract
+
+`host-capabilities` without a workspace leaves storage readiness unknown. Probing a private workspace creates it if necessary and exercises a disposable child. A valid matching plan, budget and separate permissions are still required for dispatch. Missing storage support never selects another directory automatically.
+
+Linux uses pinned directory descriptors, no-follow operations and file and directory synchronization. Windows uses a fixed local NTFS volume, owner and SYSTEM access for new objects, pinned directory handles, file flushing and same-directory rename. A short directory spelling supplied by Windows must resolve to the same file ID with a consistent reverse name. Reject links, ambiguous destinations and unproven identity. Windows reports `directory_fsync=false`. Process-interruption recovery does not establish physical power-loss durability. Keep a single trusted user and workspace per case. Never expose a case to concurrent untrusted writers.
+
+Use `market-recover --workspace CASE` for inspection. After independently verifying a stopped writer, an explicit `--release-stale-lock` checks the same machine, process and current owner. Uncertain liveness blocks unlock. A separate `--repair-pointer` is only for a verified complete chain. Neither operation authorizes replay.
 
 ## What to count
 

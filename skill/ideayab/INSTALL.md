@@ -1,24 +1,55 @@
-# Sani | راه‌اندازی مهارت مستقل • v1.11.2
+# راه‌اندازی سانی روی Windows و Linux | Native setup
 
-[Downloads • دریافت](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.2) · [Linux](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2/docs/quickstart.md) · [راهنمای کامل](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.2/docs/quickstart.fa.md)
+**1.11.3.dev1 · 4NATIVE** · ساخت آزمایشی · Test build
 
-Verify the named skill ZIP using a trusted release digest before extracting it. Keep the complete ideayab folder. From the folder containing this file on Linux, try the offline entry point with Python 3.12 or 3.13 in a clean environment without PYTHONPATH.
+## راه‌اندازی در Codex Desktop
 
-هش فایل ZIP را با مرجع مطمئن تطبیق دهید. پوشهٔ ideayab را کامل نگه دارید و از محل همین فایل، نمونهٔ آفلاین را در محیط تمیز لینوکس اجرا کنید.
+۱. از پایتون بومی ۳٫۱۰ تا ۳٫۱۴ استفاده کنید. در ویندوز به WSL یا اجرای برنامه با دسترسی مدیر نیازی نیست. هش ZIP را پیش از استخراج با مقدار دریافتی از منبع معتبر تطبیق دهید.
+
+۲. یک پروژهٔ خصوصی تازه بیرون مخزن عمومی انتخاب کنید. پوشهٔ کامل `ideayab` را از ZIP یا از `skill/ideayab` همین شاخه در `.agents/skills/` پروژه قرار دهید. مسیر نهایی باید `.agents/skills/ideayab/SKILL.md` باشد. نسخهٔ قبلی و پروندهٔ آن را جدا نگه دارید. پروژه را در Codex باز کنید و در فهرست مهارت‌ها مسیر نسخهٔ انتخاب‌شده را بررسی کنید. اگر چند نسخه دیده می‌شوند یا خروجی ساخت دیگری است، ادامه ندهید.
+
+۳. از ریشهٔ همین پروژه در PowerShell و با پایتون ویندوز اجرا کنید. در صورت استفاده از Python Launcher می‌توانید به جای `python` از `py -3` استفاده کنید.
+
+```powershell
+$case = Join-Path $PWD 'sani-private\case-01'
+python -I -S -B .\.agents\skills\ideayab\check_native.py --workspace "$case"
+```
+
+این فرمان فایل‌های مهارت، هویت موتور، نوشتن، قفل، جابه‌جایی، بازخوانی و ساخت یک طرح مصنوعی را بررسی می‌کند. مسیر پرونده می‌تواند تازه ساخته شود. برای ویندوز، انتظار `READY`، `4NATIVE`، `windows-ntfs`، `SUPPORTED`، `network_calls=0` و `grants_authority=false` داشته باشید. مسیر باید محلی، خصوصی، قابل نوشتن و روی NTFS ثابت باشد. در صورت خطا، کد سیستم و نام مرحله را بررسی کنید. از مسیر شبکه‌ای، لینک، junction یا تغییر سیاست‌های امنیتی برای عبور از خطا استفاده نکنید.
+
+۴. نمونهٔ درخواست در گفت‌وگوی تازه با مهارت انتخاب‌شده
+
+> ساخت موتور و مسیر پرونده را با بررسی محلی تأیید کن. ایده‌ام را بررسی کن و فقط طرح، زمان، بودجه و شرایط توقف را نشان بده. پیش از هر دریافت منتظر تأیید من بمان.
+
+قبل از درخواست تأیید، روی همان پوشه `host-capabilities --workspace` و `market-plan INPUT.json --workspace` را اجرا کنید. فایل طرح را در نام تازه ذخیره کنید. تأیید و وضعیت اجرا بین دو پرونده منتقل نمی‌شود. گزارش‌ها را بیرون مسیر همگام‌سازی یا مخزن عمومی نگه دارید.
+
+## Native setup in English
+
+Verify the ZIP digest independently. Copy the full `ideayab` directory into a fresh private project's `.agents/skills/` for Codex or `.claude/skills/` for Claude Code where supported. Verify which copy your host selects. Keep private cases outside the installation and version control. The PowerShell check above runs with native Windows Python. A local fixed NTFS volume is required. On Linux, run the following from the root of your new Codex project.
 
 ```sh
 set -eu
-unset PYTHONPATH
-sha256sum -c SHA256SUMS
-cd scripts
+case_dir="$PWD/sani-private/case-01"
+python3 -I -S -B .agents/skills/ideayab/check_native.py --workspace "$case_dir"
+cd .agents/skills/ideayab/scripts
 python3 -B -m ideayab_engine --build-info
-python3 -B -m ideayab_engine intake ../examples/intake.json
 python3 -B -m ideayab_engine sani-workflow ../examples/evaluate.json
-python3 -B -m ideayab_engine market-plan ../examples/config.json
+python3 -B -m ideayab_engine market-plan ../examples/config.json --workspace "$case_dir"
 ```
 
-Where supported, place ideayab in a new project's `.agents/skills/` for Codex or `.claude/skills/` for Claude Code. Confirm that your host actually lists the skill before selecting it. A chat without execution tools can use [the text guide](references/chat.md). The optional workflow plugin handles intake only.
+The standalone check uses the bundled interpreter entry point with standard libraries only. It inspects the supplied folder and a disposable child. Readiness is local to this path and build. A working browser, continuity, public access and a matching owner-approved plan must be established separately. Without a local execution tool, use the [text guide](references/chat.md).
 
-The optional wheel is `ideayab_engine-1.11.2-py3-none-any.whl`. Keep this filename when using verify_install.py. Its SHA-256 is `5aac767ae1f7a1405befca3f6cbd97339e345ca6aa737dc855aff1e188065387`. Confirm it through a trusted channel. Product 1.11.2 and build 3HANDOFF alone are insufficient.
+## Optional CLI | نصب اختیاری خط فرمان
 
-انتخاب بومی در هر میزبان نیاز به بررسی مستقل دارد. در نبود ابزار، [راهنمای متنی](references/chat.md) در دسترس است. نسخهٔ بستهٔ پایتون `1.11.2` است. پیش‌نمایش مجوز تماس نیست. کد و اسناد تحت مجوز MIT هستند. حقوق تصاویر در [NOTICE](NOTICE) آمده است.
+Use a fresh virtual environment and the matching file `ideayab_engine-1.11.3.dev1-py3-none-any.whl`. This build's wheel SHA-256 is `a0f9c38ab2660a90a50deb918674ae89d2c5be8144a3dd56b75476739e9dfa1f`. Verify the digest independently before installing. From the directory holding that wheel on Windows, run the following commands.
+
+```powershell
+python -m venv .venv-sani
+.\.venv-sani\Scripts\python.exe -m pip install --no-deps --no-index .\ideayab_engine-1.11.3.dev1-py3-none-any.whl
+.\.venv-sani\Scripts\ideayab.exe --build-info
+.\.venv-sani\Scripts\ideayab.exe host-capabilities --workspace "$case"
+```
+
+On Linux use `python3 -m venv .venv-sani` and the executables in `.venv-sani/bin/`. The wheel is optional for the standalone Skill. Keep the original filename when using `verify_install.py`. Confirm the archive before trusting bundled verification tools. Selecting an older verified installation requires its matching snapshot. Never transfer live grants or retry an unresolved operation.
+
+کد و اسناد تحت مجوز MIT هستند. حقوق تصاویر در [NOTICE](NOTICE) آمده است.

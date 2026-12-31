@@ -1,5 +1,13 @@
 # Changelog · تغییرات
 
+## 1.11.3.dev1 · Native storage test branch
+
+- Run directly on Windows with local NTFS. Keep the descriptor-based Linux backend.
+- Verify the selected Skill, workspace and offline plan before requesting consent.
+- Protect journal recovery across processes and exercise browser continuation with synthetic pages.
+
+این شاخه اجرای بومی روی ویندوز، کنترل مسیر پرونده پیش از تأیید و بازیابی پس از وقفه را اضافه می‌کند. [راهنمای نصب](skill/ideayab/INSTALL.md)
+
 ## v1.11.2 · Stable
 
 - Restore the intake CLI and keep workflow previews separate from authorization.
