@@ -31,7 +31,7 @@ def inventory(browser=None):
       'playwright':dict(implementation=NO if not pw or browser and not usable else YES if usable else UNKNOWN,
                         operations=list(OPS),tls=UNKNOWN,module=pw,executable_supplied=bool(browser)),
       'text':dict(implementation=YES,operations=['preview','offline_analysis'])}
-    return dict(schema=VERSION,routes=routes,network_calls=0,grants_authority=False,
+    return dict(schema=VERSION,routes=routes,storage=secure_io.inventory(),network_calls=0,grants_authority=False,
                 automatic_fallback=False,selected='text',reason='explicit host binding and exact plan required')
 
 def readiness(kind,stage,signals):

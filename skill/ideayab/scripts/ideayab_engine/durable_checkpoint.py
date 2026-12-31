@@ -75,11 +75,8 @@ def _read_json(path):
     try:
         if not stat.S_ISREG(path.lstat().st_mode):
             raise CheckpointCorruption("nonregular persistence file: " + path.name)
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-        fd = os.open(path, flags)
-        with os.fdopen(fd, "r", encoding="utf-8") as source:
-            from .review_contract import loads
-            value = loads(source.read())
+        from .review_contract import loads
+        value = loads(sio.read_bytes(path).decode('utf-8'))
         if not isinstance(value, dict):
             raise CheckpointCorruption("persistence object required: " + path.name)
         # Reject NaN/Infinity and noncanonical JSON values accepted by json.load.
@@ -117,11 +114,11 @@ class DurableCheckpointStore:
     ``fault_hook(event, details)`` is an optional offline fault-injection hook.
     Events occur after fsync/publication boundaries, so tests can model a process
     interruption without transport calls. An actual hard exit leaves the lock;
-    releasing it requires its token, a reason, and proven same-host PID absence.
+    releasing it requires its token, a reason, and proven same-host owner exit.
     """
 
     def __init__(self, directory, fault_hook=None):
-        self.path = Path(directory).absolute()
+        self.path = sio.checked(directory)
         _safe_ancestors(self.path)
         self.blobs_path = self.path / "blocks"
         self.generations_path = self.path / "generations"
@@ -219,7 +216,7 @@ class DurableCheckpointStore:
                 recorded = _read_json(self.lock_path / "owner.json")
                 if recorded.get("token") != token:
                     raise DurableLockError("lock ownership changed; refusing release")
-                sio.remove(self.lock_path / "owner.json")
+                sio.remove(self.lock_path / "owner.json", expected=_bytes(recorded))
                 sio.remove(self.lock_path,folder=True)
                 self._sync_dir(self.path)
             except FileNotFoundError as exc:
@@ -242,29 +239,27 @@ class DurableCheckpointStore:
         return result
 
     def break_stale_lock(self, *, expected_token, reason):
-        """Explicitly release only a provably exited same-host POSIX owner."""
+        """Explicitly release only a provably exited same-host owner."""
         if not isinstance(reason, str) or not reason.strip():
             raise DurableLockError("recovery reason required")
         owner = self.inspect_lock()
         if owner is None or owner["token"] != expected_token:
             raise DurableLockError("stale-lock token mismatch")
-        if os.name != "posix" or owner["host"] != socket.gethostname():
-            raise DurableLockError("owner liveness unknown on this host/platform")
+        if owner['host'] != socket.gethostname():
+            raise DurableLockError('owner liveness unknown on this host/platform')
         try:
-            os.kill(owner["pid"], 0)
-        except ProcessLookupError:
-            pass
-        except (PermissionError, OSError) as exc:
-            raise DurableLockError("owner liveness unknown") from exc
-        else:
-            raise DurableLockError("owner process is still alive")
+            exited = sio.process_exited(owner['pid'])
+        except (ValueError, OSError) as exc:
+            raise DurableLockError('owner liveness unknown') from exc
+        if not exited:
+            raise DurableLockError('owner process is still alive')
         if self.inspect_lock() != owner:
             raise DurableLockError("lock changed during recovery")
         receipt = {"owner": owner, "reason": reason, "recovered_at": _now(),
-                   "method": "same_host_posix_pid_absent", "automatic_replay_allowed": False}
+                   "method": ("same_host_windows_process_exited" if os.name == "nt" else "same_host_posix_pid_absent"), "automatic_replay_allowed": False}
         receipt["sha256"] = fingerprint(receipt)
         self._immutable(self.path / ("lock-recovery-" + uuid.uuid4().hex + ".json"), _bytes(receipt))
-        sio.remove(self.lock_path / "owner.json")
+        sio.remove(self.lock_path / "owner.json", expected=_bytes(owner))
         sio.remove(self.lock_path,folder=True)
         self._sync_dir(self.path)
         return receipt
@@ -647,7 +642,7 @@ class DurableCheckpointStore:
                 path = bundle / name
                 if not stat.S_ISREG(path.lstat().st_mode):
                     raise CheckpointCorruption("unsafe artifact file")
-                payload = path.read_bytes()
+                payload = sio.read_bytes(path)
                 if expected != {"sha256": hashlib.sha256(payload).hexdigest(), "bytes": len(payload)}:
                     raise CheckpointCorruption("artifact bytes differ: " + name)
             return {**deepcopy(manifest), "current_state_matches": current_matches}
@@ -661,7 +656,7 @@ class DurableCheckpointStore:
             return blocks.read(self,record)
         if not BUNDLE_NAME.fullmatch(manifest["bundle_id"]):
             raise CheckpointCorruption("invalid bundle id")
-        payload = sio.checked(self.artifacts_path / manifest['bundle_id'] / name).read_bytes()
+        payload = sio.read_bytes(self.artifacts_path / manifest['bundle_id'] / name)
         if hashlib.sha256(payload).hexdigest()!=record['sha256']:
             raise CheckpointCorruption('artifact drift')
         return payload
@@ -681,7 +676,7 @@ class DurableCheckpointStore:
             if not path.exists():
                 sio.mkdir(path.parent)
                 self._immutable(path,data)
-            if path.read_bytes()!=data:
+            if sio.read_bytes(path)!=data:
                 raise CheckpointCorruption("exported artifact drift")
         return path
 

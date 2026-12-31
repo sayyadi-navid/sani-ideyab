@@ -1,5 +1,13 @@
 # Changelog · تغییرات
 
+## v1.11.3 · Stable
+
+- Run Sani directly on Windows with local NTFS or on Linux.
+- Check the installed Skill and the actual workspace before requesting execution approval.
+- Keep Persian input, file output, verified checkpoints and recovery consistent across both platforms.
+
+این نسخه اجرای بومی روی ویندوز، بررسی پوشهٔ پرونده پیش از تأیید و بازیابی کنترل‌شده پس از وقفه را اضافه می‌کند. [راهنمای نصب](skill/ideayab/INSTALL.md)
+
 ## v1.11.2 · Stable
 
 - Restore the intake CLI and keep workflow previews separate from authorization.

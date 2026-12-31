@@ -194,7 +194,7 @@ class Turn:
         root=secure_io.checked(self.workspace)
         with workspace_lock(root):
             def read(path):
-                return json.loads(secure_io.checked(path).read_bytes())
+                return json.loads(secure_io.read_bytes(path))
             pointer=read(root/'checkpoints/current.json')
             require(fp({k:v for k,v in pointer.items() if k!='pointer_sha256'})==pointer['pointer_sha256'],
                     'journal pointer drift')

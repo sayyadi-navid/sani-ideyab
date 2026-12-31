@@ -6,12 +6,21 @@ The skill is a text workflow. The optional Python engine lives in [skill/ideayab
 
 | Boundary | Implementation | Check |
 |---|---|---|
+| Local persistence | `secure_io.py`, `posix_io.py`, `windows_io.py` | Check the actual volume, immutable writes, rotation, single writer, ownership and recovery before authorization. |
 | Intake and approval | `intake.py`, `execution.py`, `staged_budget.py` | Verify scope, purpose, targets and time. Re-estimation grants no extra work. |
 | Queue and recovery | `research110.py`, `discovery_frontier.py`, `durable_checkpoint.py` | Keep each store/package pair, including late arrivals. Reserve before dispatch. Preserve unresolved attempts. |
 | Page identity | `native_identity.py`, `listing_admission.py`, `pdp_validity.py` | Compare the observed page with the requested product. Hold conflicts and incomplete descriptions. |
 | Proposed competitors | `scope_relevance.py`, `application_role.py` | Inspect the full description for use and audience. Review the underlying clauses for wrong actors, negation or ambiguity. |
 | Text and provenance | `public_page.py`, `public_walk.py`, `review_snapshot.py`, `review_archive.py` | Preserve each observation. Match complete text conservatively. Record repeats, changes, missing controls and gaps. |
 | Decision | `research_intelligence.py`, `decision.py`, `sharing.py` | Check evidence references, counters, permissions and unknowns before any decision or share. |
+
+## Native storage contract
+
+`host-capabilities` without a workspace leaves storage readiness unknown. Probing a private workspace creates it if necessary and exercises a disposable child. A valid matching plan, budget and separate permissions are still required for dispatch. Missing storage support never selects another directory automatically.
+
+Linux uses pinned directory descriptors, no-follow operations and file and directory synchronization. Windows uses a fixed local NTFS volume, owner and SYSTEM access for new objects, pinned directory handles, file flushing and same-directory rename. A short directory spelling supplied by Windows must resolve to the same file ID with a consistent reverse name. Reject links, ambiguous destinations and unproven identity. Windows reports `directory_fsync=false`. Process-interruption recovery does not establish physical power-loss durability. Keep a single trusted user and workspace per case. Never expose a case to concurrent untrusted writers.
+
+Use `market-recover --workspace CASE` for inspection. After independently verifying a stopped writer, an explicit `--release-stale-lock` checks the same machine, process and current owner. Uncertain liveness blocks unlock. A separate `--repair-pointer` is only for a verified complete chain. Neither operation authorizes replay.
 
 ## What to count
 
@@ -33,13 +42,13 @@ The CLI retains its conservative `public_release_status` field for plan compatib
 
 نقش رقیب را با شرح محصول و مخاطب آن تطبیق دهید. برچسب انتشار GitHub تغییری در وضعیت پذیرش داخلی طرح ایجاد نمی‌کند. پرونده و مجوزها را بیرون مخزن نگه دارید.
 
-## Review handoff in 3HANDOFF
+## Review handoff
 
 A new reviewed campaign may select one explicit host evidence handoff or the existing resident runtime. A reservation alone grants no dispatch. A trusted host must durably consume the exact claim at the action boundary, enforce budgets and refuse unknown or restricted actions. Read [the host contract](../skill/ideayab/references/host-handoff.md). An agent-relayed observation attests what the operator saw. A browser or a plugin alone cannot establish route health, a complete corpus or independent market validation.
 
 برای اتصال میزبان به دفتر، شناسهٔ محصول، نقش، تب، نسخه، کنترل و قاب پیشین را بررسی کنید. پیش از عمل، مصرف مجوز باید پایدار ثبت شود. در قطع ارتباط، نتیجهٔ نامعلوم را قرنطینه کنید. بدون شاهد مستقل سلامت و مجوز معتبر، ادامه ندهید. گزارش آفلاین، ادعای ناشر، تجربهٔ کاربر و پیشنهاد تحلیلی را جدا نگه دارید.
 
-## v1.11.2
+## Evidence and retry policy since v1.11.2
 
 A retry reserve buys only a named cooldown task in its approved provider and phase. First attempts have a separate counter. A reopened identical profile does not double its support. A context-only substitute must have a successful matching listing receipt. Its job cells stay unknown and cannot authorize a capability. The offline assessment helpers rank leads and compare counter snapshots without transporting observations or creating grants. Product review now includes a second trace projection limited to target requests, support and counters. A change reopens review. No automatic priority or approval follows. Frozen ambiguous PDP peers, malformed JSON-LD, null routes and non-locale parameters stay untrusted. Do not resume older approvals on this build.
 

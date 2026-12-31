@@ -3,11 +3,19 @@ name: ideayab
 description: Use Sani IdeYab to assess an idea, discover opportunities for an audience or review a previous study in Persian or English. Return a scoped plan or an evidence-linked decision draft with gaps and counterevidence.
 ---
 
-# Sani | IdeYab · v1.11.2
+# Sani | IdeYab · 1.11.3 · 4NATIVE
 
 Start with [the workflow](references/workflow.md). See [setup](INSTALL.md) for CLI and project-local skill paths. In a chat without local tools, use [the chat instructions](references/chat.md). Use the current workflow and host-handoff guides for operating instructions.
 
-[Stable](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.2) • Product 1.11.2, build 3HANDOFF. Verify the exact distribution and digest in INSTALL.md. This release grants no authority.
+Stable release for Windows and Linux. Verify the exact installation in [INSTALL.md](INSTALL.md). Never silently fall back to another copy on PATH. The workflow plugin handles intake only.
+
+## Check storage before asking for execution
+
+- For real work choose a separate private, writable folder in the approved area. From this Skill use `python -I -S -B check_native.py --workspace ABSOLUTE_CASE`. Use the host’s native Python. Check `4NATIVE` and `READY`. A CLI installation uses `ideayab --build-info` and `ideayab host-capabilities --workspace ABSOLUTE_CASE`.
+- Check `storage.workspace=SUPPORTED` before proposing execution. Pass the same path to `market-plan CONFIG --workspace ABSOLUTE_CASE` and the eventual research command. A preview without a path cannot attest storage. On failure report the stage and system code, preserve the original case and stop before requesting consent. Never treat a successful local check as network, browser or owner authority.
+- On Windows choose a local fixed NTFS folder. Avoid aliases, junctions and network locations. No WSL, administrator privileges or system policy changes are required.
+
+پیش از درخواست مجوز اجرا، روی همان پوشه وضعیت ذخیره‌سازی را بسنج. در صورت ناموفق بودن بررسی، مرحله و کد خطا را بگو و برای اجرای مسدودشده تأیید نگیر. سلامت مرورگر و اجازهٔ دسترسی جداگانه بررسی می‌شوند.
 
 ## Preview first
 

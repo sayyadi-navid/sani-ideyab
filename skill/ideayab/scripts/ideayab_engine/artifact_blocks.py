@@ -25,19 +25,14 @@ def parts(data):
 
 def _read(path, key):
     try:
-        with io.directory(path.parent) as fd:
-            meta=io.regular(fd,path.name)
-            if meta is None or meta.st_size>SIZE*2:
-                raise CheckpointCorruption('artifact block unavailable')
-            with os.fdopen(os.open(path.name,os.O_RDONLY|os.O_NOFOLLOW,dir_fd=fd),'rb') as f:
-                data=f.read(SIZE*2+1)
+        data = io.read_bytes(path, SIZE*2)
         decoder=zlib.decompressobj()
         item=decoder.decompress(data,SIZE+1)
         if (not decoder.eof or decoder.unused_data or not 0<len(item)<=SIZE
                 or hashlib.sha256(item).hexdigest()!=key):
             raise CheckpointCorruption('artifact block drift')
         return item
-    except (OSError,zlib.error) as exc:
+    except (OSError,ValueError,zlib.error) as exc:
         raise CheckpointCorruption('corrupt artifact block') from exc
 
 

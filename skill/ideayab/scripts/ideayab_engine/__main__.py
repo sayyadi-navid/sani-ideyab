@@ -91,6 +91,9 @@ def delivery_spec(args):
     return spec
 
 def safe_error(exc):
+    if isinstance(exc, sio.StorageUnavailable):
+        return 'storage_unavailable: check host-capabilities --workspace on a private local folder'
+
     # Only fixed messages may cross the private input boundary.
     if type(exc) is ValueError and str(exc) in {
           'noncanonical evidence order; use receipt order', 'intake object required',
@@ -150,6 +153,7 @@ def main(argv=None):
     hd.add_argument('--input')
     hp=sub.add_parser('host-capabilities',help='Local facts only, no dispatch or approval')
     hp.add_argument('--browser')
+    hp.add_argument('--workspace',help='Test private local storage with a temporary child before consent')
     ha=sub.add_parser('market-receipt',help='Read an existing attempt, never re-send')
     ha.add_argument('--workspace',required=True)
     ha.add_argument('--attempt',required=True)
@@ -338,6 +342,7 @@ def main(argv=None):
     mi=sub.add_parser('market-intelligence',help='Validate cell adjudications against full profiled cohort and exact evidence');mi.add_argument('receipt');mi.add_argument('evidence');mi.add_argument('adjudications');mi.add_argument('--output',required=True)
     mw=sub.add_parser('market-wizard',help='Render sealed research choice text for the host');mw.add_argument('receipt')
     mp=sub.add_parser('market-plan',help='Offline initial envelope proposal; no authorization or network');mp.add_argument('config');mp.add_argument('--output')
+    mp.add_argument('--workspace',help='Probe real local storage before proposing consent')
     me=sub.add_parser('market-estimate',help='Offline estimate from sealed checkpoint (legacy replay supported)');me.add_argument('state');me.add_argument('--output')
     mv=sub.add_parser('market-plan-verify',help='Recompute forecast against exact checkpoint');mv.add_argument('state');mv.add_argument('forecast');mv.add_argument('--output')
     mq=sub.add_parser('market-review-queue',help='Offline inventory of all reviewed public listings. No dispatch.')
@@ -429,7 +434,17 @@ def main(argv=None):
             return 0
         if args.cmd=='host-capabilities':
             from .portable import inventory
-            write_output(inventory(args.browser));return 0
+            result=inventory(args.browser)
+            if args.workspace:
+                try:
+                    result['storage']=sio.probe(args.workspace)
+                except (OSError,ValueError,RuntimeError) as exc:
+                    result['storage'].update(workspace='UNAVAILABLE',error=type(exc).__name__,
+                        system_code=getattr(exc,'winerror',None) or getattr(exc,'errno',None),
+                        reason='Choose a private, writable local folder without links on NTFS or POSIX.')
+                    write_output(result)
+                    return 2
+            write_output(result);return 0
         if args.cmd=='market-receipt':
             from .portable import lookup
             from .research110 import operator_state
@@ -625,7 +640,11 @@ def main(argv=None):
             inputs=[getattr(args,k,None) for k in ('config','state','forecast')]
             if args.output and Path(args.output).resolve() in {Path(x).resolve() for x in inputs if x}:raise ValueError('cannot overwrite inputs')
             if args.cmd=='market-plan':
-                result=market.plan(load(args.config));write_output(result,args.output);return 0
+                result=market.plan(load(args.config))
+                if args.workspace:
+                    sio.require_ready(args.workspace)
+                write_output(result,args.output)
+                return 0
             state=market.verify(load(args.state))
             if state['schema_version']=='market-research-1.10-v1':
                 from . import staged_budget

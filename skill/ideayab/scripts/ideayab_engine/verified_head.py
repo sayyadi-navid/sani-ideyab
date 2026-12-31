@@ -38,9 +38,7 @@ def _location(store):
     w = store.path.parent
     check(Path(folder).is_absolute() and not d.is_relative_to(w) and
           not w.is_relative_to(d), 'separate absolute trust directory required')
-    st = d.lstat()
-    check(stat.S_ISDIR(st.st_mode) and st.st_uid == os.geteuid() and
-          not st.st_mode & 0o077, 'private owner-only trust directory required')
+    check(io.private_dir(d), 'private owner-only trust directory required')
     return d / (fingerprint(str(store.path)) + '.json')
 
 
@@ -74,12 +72,7 @@ def check_tip(store, report):
 def _view(store, p):
     path = io.checked(store.path / INDEX)
     try:
-        with io.directory(path.parent) as fd:
-            meta = io.regular(fd, path.name)
-            check(meta and meta.st_size <= MAX_INDEX, 'absent or oversized verified index')
-            with os.fdopen(os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), 'rb') as f:
-                data = f.read(MAX_INDEX + 1)
-        check(hashlib.sha256(data).hexdigest() == p['index'], 'index digest mismatch')
+        data = io.read_bytes(path, MAX_INDEX)
         return json.loads(zlib.decompress(data))
     except (OSError, zlib.error, ValueError) as exc:
         raise RecoveryRequired('index unavailable; explicit verified rebuild required') from exc

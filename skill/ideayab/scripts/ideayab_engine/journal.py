@@ -2,6 +2,7 @@
 Every delta refers to one precise predecessor. Checkpoints bound replay distance.
 No normal operation prunes the audit trail or restores authority from a copy.
 """
+from . import secure_io as sio
 from hashlib import sha256
 from pathlib import Path
 import json
@@ -67,7 +68,7 @@ def encode(store,state,old,previous,generation,force=False):
     if path.is_symlink():raise ValueError('unsafe blob')
     if not path.exists():
         store._immutable(path,data)
-    elif not path.is_file() or path.read_bytes()!=data:
+    elif not path.is_file() or sio.read_bytes(path,LIMIT)!=data:
         raise ValueError('immutable blob conflict')
     return {'codec':CODEC,'snapshot':snapshot,'sha256':key,'length':len(raw),
             'base':previous,'operations':0 if snapshot else len(obj)}
@@ -80,8 +81,7 @@ def read(store,desc,base,previous):
         raise ValueError('unsafe journal blob')
     size=desc['length']
     if type(size)!=int or not 0<=size<=LIMIT:raise ValueError('invalid block size')
-    with os.fdopen(os.open(path,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)),'rb') as f:
-        data=f.read(LIMIT+1)
+    data=sio.read_bytes(path,LIMIT)
     if sha256(data).hexdigest()!=desc['sha256']:raise ValueError('journal blob digest drift')
     stream=zlib.decompressobj()
     raw=stream.decompress(data,size+1)
