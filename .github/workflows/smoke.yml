@@ -35,7 +35,7 @@ jobs:
       - run: python tests/standalone.py
       - name: Install browser test driver
         if: matrix.python-version == '3.13'
-        run: python -m pip install --only-binary=:all: playwright==1.56.0
+        run: 'python -m pip install --only-binary=:all: playwright==1.56.0'
       - name: Check offline review continuation in the installed Chrome
         if: matrix.python-version == '3.13'
         run: python tests/browser_offline.py
