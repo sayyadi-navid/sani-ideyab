@@ -93,6 +93,25 @@ class Native(unittest.TestCase):
         self.assertEqual(local_path('C:/safe/سلام').name,'سلام')
         self.assertRaises(ValueError,io.checked,self.root/'..'/'outside')
 
+    def test_os_supplied_temp_and_space(self):
+        # Do not resolve the OS spelling before passing it to the application.
+        with tempfile.TemporaryDirectory() as raw, patch.dict(os.environ,clear=False):
+            os.environ['IDEAYAB_OUTPUT_ROOT'] = raw
+            here = Path(raw)/'Long folder name with spaces ~ test'
+            io.mkdir(here)
+            canonical = io.checked(here)
+            self.assertTrue(canonical.samefile(here))
+            dest = canonical/'sample'
+            io.write(dest,'سلام')
+            self.assertEqual(io.read_bytes(here/'sample').decode(),'سلام')
+            self.assertRaises(ValueError,io.checked,self.root/'wrong')
+            if os.name == 'nt':
+                print('OS supplied short directory expanded:', str(here).casefold()!=str(canonical).casefold())
+                from ideayab_engine.windows_io import _dos_leaf, _short_path
+                short = canonical.parent/_dos_leaf(_short_path,canonical)
+                self.assertEqual(io.checked(short),canonical)
+                self.assertEqual(io.read_bytes(short/'sample'),io.read_bytes(dest))
+
     def test_links(self):
         io.mkdir(self.work)
         link = self.root/'link'
@@ -165,6 +184,26 @@ except FileExistsError:
         record = store.break_stale_lock(expected_token=owner['token'],reason='offline child exit')
         self.assertFalse(record['automatic_replay_allowed'])
         self.assertIsNone(store.inspect_lock())
+
+    def test_workspace_recovery_through_cli(self):
+        args = ('market-research',CFG,'--workspace',self.work)
+        self.invoke(*args,codes=(2,))
+        current = self.work/'checkpoints/current.json'
+        tip = io.read_bytes(current)
+        recover = ('market-recover','--workspace',self.work)
+        with research.workspace_lock(self.work):
+            self.invoke(*recover,'--release-stale-lock',codes=(2,))
+            self.assertTrue((self.work/'market.lock/owner.json').exists())
+        code = ('import os,sys,pathlib; from ideayab_engine.research110 import workspace_lock; '
+                'guard=workspace_lock(pathlib.Path(sys.argv[1])); guard.__enter__(); os._exit(47)')
+        r = subprocess.run([sys.executable,'-c',code,self.work],cwd=self.root,timeout=30)
+        self.assertEqual(r.returncode,47)
+        self.invoke(*recover,codes=(2,))
+        audit = self.invoke(*recover,'--release-stale-lock')
+        self.assertEqual(audit['state']['receipts'],[])
+        self.assertFalse((self.work/'market.lock').exists())
+        self.assertEqual(io.read_bytes(current),tip)
+        self.assertEqual(self.invoke(*args,codes=(2,))['used_requests'],0)
 
     def test_crash_recovery(self):
         store = Store(self.work/'checkpoints')

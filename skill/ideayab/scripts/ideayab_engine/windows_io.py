@@ -51,6 +51,8 @@ _create = _api(K, 'CreateDirectoryW', B, S, P)
 _drive = _api(K, 'GetDriveTypeW', W.UINT, S)
 _volume = _api(K, 'GetVolumeInformationW', B, S, P, D, P, P, P, W.LPWSTR, D)
 _final = _api(K, 'GetFinalPathNameByHandleW', D, H, W.LPWSTR, D, D)
+_long_path = _api(K, 'GetLongPathNameW', D, S, W.LPWSTR, D)
+_short_path = _api(K, 'GetShortPathNameW', D, S, W.LPWSTR, D)
 _process = _api(K, 'GetCurrentProcess', H)
 _process_handle = _api(K, 'OpenProcess', H, D, B, D)
 _wait = _api(K, 'WaitForSingleObject', D, H, D)
@@ -149,6 +151,44 @@ def _native(p):
     return '\\\\?\\' + str(p)
 
 
+def _dos_leaf(api, path):
+    result = C.create_unicode_buffer(32768)
+    count = api(_native(path), result, len(result))
+    if not 0 < count < len(result):
+        raise ValueError('cannot validate directory spelling')
+    return Path(result.value).name
+
+
+def _directories(path):
+    """Expand only proven DOS directory aliases, one component at a time.
+
+    Windows can supply a short ancestor in TEMP. Never follow a junction, expand
+    a file alias, accept a different parent or trust string expansion by itself.
+    All subsequent opens still pin and compare the final handles.
+    """
+    parent = Path(path.anchor)
+    for i, part in enumerate(path.parts[1:], 1):
+        p = parent / part
+        try:
+            meta = p.lstat()
+        except FileNotFoundError:
+            return parent.joinpath(*path.parts[i:])
+        if meta.st_file_attributes & REPARSE:
+            raise ValueError('symlink output denied')
+        if '~' in part and meta.st_file_attributes & DIRECTORY:
+            name = _dos_leaf(_long_path, p)
+            if name.casefold() != part.casefold():
+                full = _leaf(parent, name)
+                verified = full.lstat()
+                if (verified.st_file_attributes & REPARSE or not meta.st_ino or
+                        not os.path.samestat(meta, verified) or
+                        _dos_leaf(_short_path, full).casefold() != part.casefold()):
+                    raise ValueError('unexpected DOS directory identity')
+                p = full
+        parent = p
+    return parent
+
+
 def checked(name):
     value = os.fspath(name)
     local_path(value)
@@ -156,17 +196,17 @@ def checked(name):
     local_path(path)
     root = os.environ.get('IDEAYAB_OUTPUT_ROOT')
     if root is not None:
-        top = local_path(root)
-        if not top.is_absolute() or path.parts[:len(top.parts)] != top.parts:
+        top = Path(local_path(root))
+        if not top.is_absolute():
+            raise ValueError('absolute output root required')
+        _disk(top)
+        full = _directories(top)
+        if path.parts[:len(top.parts)] not in (top.parts, full.parts):
             raise ValueError('outside configured root')
     _disk(path)
-    for p in (*reversed(path.parents), path):
-        try:
-            meta = p.lstat()
-        except FileNotFoundError:
-            break
-        if meta.st_file_attributes & REPARSE:
-            raise ValueError('symlink output denied')
+    path = _directories(path)
+    if root is not None and path.parts[:len(full.parts)] != full.parts:
+        raise ValueError('outside configured root')
     return path
 
 
