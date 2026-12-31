@@ -2,6 +2,10 @@
 
 [راهنمای دریافت عمومی و مرورگر | Browser and public collection](browser.md)
 
+[حضور سانی در پیام‌ها | Display Sani in chat](presence.md)
+
+Show the welcome pose on activation. Follow the verified `presentation` field at later milestones. The local gallery is separate from case status.
+
 ## English
 
 | Step | Operator check | Stop or continue |
@@ -24,7 +28,7 @@
 
 ## فارسی
 
-ابتدا هویت `4NATIVE` و مسیر خصوصی را با `host-capabilities --workspace CASE` بررسی کن. همان مسیر را به `market-plan` بده. بدون تأیید قابلیت ذخیره روی مسیر واقعی از کاربر مجوز اجرا نگیر.
+ابتدا هویت `5MOTION` و مسیر خصوصی را با `host-capabilities --workspace CASE` بررسی کن. همان مسیر را به `market-plan` بده. بدون تأیید قابلیت ذخیره روی مسیر واقعی از کاربر مجوز اجرا نگیر.
 
 ۱. در `intake` مخاطب، مسئله و دامنه را بررسی کن. در `market-plan` درخواست‌ها، زمان، تلاش مجدد، حجم و ظرفیت رکوردها را نشان بده. پیش از تماس، همان طرح و محدودهٔ مجاز را به تأیید کاربر برسان.
 

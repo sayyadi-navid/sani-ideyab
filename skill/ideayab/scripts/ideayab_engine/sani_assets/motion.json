@@ -1,0 +1,165 @@
+{
+  "files": {
+    "aha": {
+      "gif": {
+        "bytes": 54402,
+        "file": "aha.gif",
+        "frames": 9,
+        "ms": 720,
+        "plays": 1,
+        "sha256": "7090db7d550c73209a40d1a741a2d62cbc5315dbd0b9efdcd3a512e5c8032860",
+        "size": 148
+      },
+      "webp": {
+        "bytes": 145292,
+        "file": "aha.webp",
+        "frames": 24,
+        "ms": 720,
+        "plays": 1,
+        "sha256": "bfa90797efaf4f14024dbad9d403f1ec83a0d4e28c12672cb7ea25cbc4f39d01",
+        "size": 240
+      }
+    },
+    "celebrate": {
+      "gif": {
+        "bytes": 64888,
+        "file": "celebrate.gif",
+        "frames": 13,
+        "ms": 1040,
+        "plays": 1,
+        "sha256": "0719dccd1051528f35cb020fb4e31c7b256de1949a00a6371cf318c2db59a3e9",
+        "size": 148
+      },
+      "webp": {
+        "bytes": 132468,
+        "file": "celebrate.webp",
+        "frames": 26,
+        "ms": 1000,
+        "plays": 1,
+        "sha256": "28a85271e6394f09b23e0bae4597be9172045a457b93e9397700584dd1dea1a3",
+        "size": 240
+      }
+    },
+    "concern": {
+      "gif": {
+        "bytes": 99593,
+        "file": "concern.gif",
+        "frames": 16,
+        "ms": 1280,
+        "plays": 1,
+        "sha256": "f8fb0dfaa86e07df5a6520376c02ddd6dcbe10c89de179a41ab63e90a1d44bf9",
+        "size": 148
+      },
+      "webp": {
+        "bytes": 176130,
+        "file": "concern.webp",
+        "frames": 30,
+        "ms": 1300,
+        "plays": 1,
+        "sha256": "41e72b389a1302108a6491a09487b49aefcbef48b5dd5412bce652a5a33b7c86",
+        "size": 240
+      }
+    },
+    "idle": {
+      "gif": {
+        "bytes": 185928,
+        "file": "idle.gif",
+        "frames": 30,
+        "ms": 2400,
+        "plays": 2,
+        "sha256": "44713b57a558960b12382175853491cc9ce1a8befef8a26761d48a3f3c25f80a",
+        "size": 148
+      },
+      "webp": {
+        "bytes": 268828,
+        "file": "idle.webp",
+        "frames": 46,
+        "ms": 2400,
+        "plays": 2,
+        "sha256": "c11577c122ceaba1cfcd44d0185267003c49b1d274f46b21ff361bdafa95f27b",
+        "size": 240
+      }
+    },
+    "research": {
+      "gif": {
+        "bytes": 147192,
+        "file": "research.gif",
+        "frames": 23,
+        "ms": 1840,
+        "plays": 2,
+        "sha256": "04ab3905a9e19254a864a445affcb95c96edf3a6de045c5c708a1f7bc3678b5f",
+        "size": 148
+      },
+      "webp": {
+        "bytes": 217844,
+        "file": "research.webp",
+        "frames": 36,
+        "ms": 1800,
+        "plays": 2,
+        "sha256": "96de17b70dc0e93e95b8e4c47cbc620dac3606cad27afe3e40966584b3366436",
+        "size": 240
+      }
+    },
+    "rest": {
+      "gif": {
+        "bytes": 198332,
+        "file": "rest.gif",
+        "frames": 40,
+        "ms": 3200,
+        "plays": 1,
+        "sha256": "e278d7ce601e312cc9e50272f8ae3e33adb8aa6df28d4bd3cb022212d2d6d788",
+        "size": 148
+      },
+      "webp": {
+        "bytes": 260556,
+        "file": "rest.webp",
+        "frames": 60,
+        "ms": 3200,
+        "plays": 1,
+        "sha256": "a458d36349690d02ee6f227832b713c4b6a08ed07010fba47a6a66a905b5e872",
+        "size": 240
+      }
+    },
+    "think": {
+      "gif": {
+        "bytes": 107607,
+        "file": "think.gif",
+        "frames": 19,
+        "ms": 1520,
+        "plays": 2,
+        "sha256": "229db173ee5a9b1e4547dc19190b2d718821250699b319b1362245aa66ad2b92",
+        "size": 148
+      },
+      "webp": {
+        "bytes": 194126,
+        "file": "think.webp",
+        "frames": 36,
+        "ms": 1500,
+        "plays": 2,
+        "sha256": "53c607041283fae9f11d48379eb5d6d9654360502e6c99dcf7b1b44cf4d0129f",
+        "size": 240
+      }
+    },
+    "wave": {
+      "gif": {
+        "bytes": 100936,
+        "file": "wave.gif",
+        "frames": 15,
+        "ms": 1200,
+        "plays": 2,
+        "sha256": "a463abc2ac7e38d88cb3cd1ae58ad56f20a9b029bc7334b1fecd8dcf88f862f8",
+        "size": 148
+      },
+      "webp": {
+        "bytes": 179050,
+        "file": "wave.webp",
+        "frames": 28,
+        "ms": 1200,
+        "plays": 2,
+        "sha256": "e4d7e26252a810630059d100d3272c24b8244ce4dd0cf081ebd1951e2efb0b19",
+        "size": 240
+      }
+    }
+  },
+  "schema": 1
+}

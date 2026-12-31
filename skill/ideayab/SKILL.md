@@ -3,7 +3,13 @@ name: ideayab
 description: Use Sani IdeYab to assess an idea, discover opportunities for an audience or review a previous study in Persian or English. Return a scoped plan or an evidence-linked decision draft with gaps and counterevidence.
 ---
 
-# Sani | IdeYab · 1.11.4 · 4NATIVE
+# Sani | IdeYab · 1.11.5 · 5MOTION
+
+## Show Sani in this conversation
+
+At the first Sani reply put the verified [welcome animation](scripts/ideayab_engine/sani_assets/wave.gif) **inline** once, alongside the substantive answer. Use the actual local attachment or an absolute path resolved from this verified Skill, never a document link or a remote URL. Respect static or text preferences. Use `python -I -B sani.py sani-wizard --state welcome` for media metadata or add `--chat-media NEW_FILE.gif` to export it. Show one image on a change of pose, driven by `presentation` on subsequent intake and research results. Read [chat presence](references/presence.md) before responding. If no suitable media surface exists, keep the full answer in text. Do not infer consent, delivery, research progress or completion from artwork.
+
+در شروع گفت‌وگو با سانی، یک بار سلام تصویری را در خود پیام بگذار. سپس در هر تغییر ژست، فقط تصویر همان مرحله را همراه پاسخ بفرست. برای «فقط متن» هیچ تصویری نفرست. برای «تصویر ثابت» از PNG استفاده کن. برای «ژست‌های سانی را نشان بده» گالری آفلاین را با `sani-wizard --gallery --output NEW_FILE.html` بساز و فایل را تحویل بده. برای دیدن ژست‌ها پژوهش یا تماس فروشگاهی آغاز نکن.
 
 Start with [the workflow](references/workflow.md). See [setup](INSTALL.md) for CLI and project-local skill paths. In a chat without local tools, use [the chat instructions](references/chat.md). Use the current workflow and host-handoff guides for operating instructions.
 
@@ -11,7 +17,7 @@ Stable release for Windows and Linux. Verify the exact installation in [INSTALL.
 
 ## Check storage before asking for execution
 
-- For real work choose a separate private, writable folder in the approved area. From this Skill use `python -I -S -B check_native.py --workspace ABSOLUTE_CASE`. Use the host’s native Python. Check `4NATIVE` and `READY`. A CLI installation uses `ideayab --build-info` and `ideayab host-capabilities --workspace ABSOLUTE_CASE`.
+- For real work choose a separate private, writable folder in the approved area. From this Skill use `python -I -S -B check_native.py --workspace ABSOLUTE_CASE`. Use the host’s native Python. Check `5MOTION` and `READY`. A CLI installation uses `ideayab --build-info` and `ideayab host-capabilities --workspace ABSOLUTE_CASE`.
 - Check `storage.workspace=SUPPORTED` before proposing execution. Pass the same path to `market-plan CONFIG --workspace ABSOLUTE_CASE` and the eventual research command. A preview without a path cannot attest storage. On failure report the stage and system code, preserve the original case and stop before requesting consent. Never treat a successful local check as network, browser or owner authority.
 - On Windows choose a local fixed NTFS folder. Avoid aliases, junctions and network locations. No WSL, administrator privileges or system policy changes are required.
 

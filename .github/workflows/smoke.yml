@@ -34,6 +34,7 @@ jobs:
       - run: python tests/storage.py
       - run: python tests/standalone.py
       - run: python tests/routes.py
+      - run: python tests/presentation.py
       - name: Install a fresh isolated driver and verify offline browser continuity
         if: matrix.python-version == '3.13'
         run: python tests/bootstrap.py --install

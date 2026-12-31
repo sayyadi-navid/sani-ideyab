@@ -1,16 +1,10 @@
-"""Offline Sani snapshot renderer. No network, no animation, no host UI override.
-
-All choices are plain accessible text. HTML is an optional private artifact;
-creating it does not assert the host displayed it. Assets from original kit only.
-"""
+"""Read-only, receipt-aware Sani cards and accessible text. No host UI override."""
 from base64 import b64encode
-from hashlib import sha256
+from .presence import POSE, verified, signal, present
 from html import escape
-from importlib.resources import files
 import json
 from .models import fingerprint
 
-POSE={'welcome':'wave','idle':'idle','research':'research','thinking':'think','waiting':'rest','evidence':'aha','complete':'celebrate','decision':'concern','blocked':'concern'}
 LABEL={'welcome':('خوش آمدید','Welcome'),'idle':('آماده','Ready'),'research':('پژوهش','Research'),'thinking':('برآورد و تحلیل','Planning and analysis'),'waiting':('انتظار برای تصمیم','Waiting for decision'),'evidence':('شاهد تازه قابل‌ردگیری','New traceable evidence'),'complete':('اتمام تأییدشده','Verified completion'),'decision':('نیاز به تصمیم شما','Your decision is needed'),'blocked':('پوشش ناقص یا محدودیت دسترسی','Incomplete coverage or access limit')}
 
 
@@ -53,22 +47,17 @@ def decision_text(report, locale='fa'):
             ('فقط کار میزبان از قبل مجاز، در همان سقف قابل انجام است؛ هیچ بودجه اضافه بدون تأیید شما. ' if report['status']=='host_required' else 'تا تصمیم صریح شما هیچ تماس جدیدی انجام نمی‌شود. ')+'پوشش نمونه معادل مشاهده کل بازار یا مجوز ساخت نیست.')
 
 
-def snapshot(report=None, *, state=None, locale='fa'):
+def snapshot(report=None, *, state=None, locale='fa', mode='auto', previous=None):
     if locale not in ('fa','en'):raise ValueError('unsupported locale')
     ix=int(locale=='en');progress={};binding=None
     if report is not None:
         if report.get('receipt_sha256')!=fingerprint({k:v for k,v in report.items() if k!='receipt_sha256'}):raise ValueError('research receipt drift')
         binding=report['receipt_sha256'];c=report['coverage'];status=report['status'];p=report.get('workload_plan',{});m=p.get('disposition_metrics',{});b=report['budget']
-        # No arbitrary override can turn a partial result into a celebration.
-        if status=='draft_paused':
-            actual='idle'
-        elif status in ('awaiting_user','narrowed_paused','stopped'):
-            actual='blocked' if c.get('gate_status')=='BLOCKED' else 'decision'
-        elif status=='host_required':actual='waiting'
-        elif c.get('gate_status')=='PASS' and status=='complete' and report.get('implementation_authorized') is False and not c.get('gaps'):actual='complete'
-        else:actual='research' if status=='running' else 'blocked'
-        if state=='thinking' and actual not in ('decision','blocked'):actual='thinking'
-        if state=='evidence' and c.get('gate_status')=='PASS' and c.get('rows'):actual='evidence'
+        actual=signal(report)
+        if actual=='research' and state=='thinking':
+            actual='thinking'
+        if actual=='research' and state=='evidence' and c.get('gate_status')=='PASS' and c.get('rows'):
+            actual='evidence'
         progress={'listings':c.get('unique_listings',0),'packages':c.get('unique_package_candidates',0),'profiled':c.get('profiled_listings',0),'reviews':c.get('review_rows',0),'requests':report['used_requests'],'request_cap':b['requests'],'seconds':round(report['elapsed_seconds'],1),'seconds_cap':b['seconds'],'uninspected_eligible':m.get('uninspected_ever_eligible',max(0,c.get('eligible_profiles',0)-c.get('profiled_listings',0)))}
         if report.get('schema_version')=='market-research-1.10-v1':
             from .research110 import decision_text as staged_decision_text
@@ -111,24 +100,34 @@ def snapshot(report=None, *, state=None, locale='fa'):
         if actual not in POSE:raise ValueError('unknown wizard state')
         if actual in ('complete','evidence'):actual='idle' # no proof without receipt
         text=('به سانی ایده‌یاب خوش آمدید. مسیر را انتخاب کنید: ۱. بررسی ایده؛ ۲. کشف آزاد؛ ۳. به‌روزرسانی. تا مجوز صریح، پژوهشی آغاز نشده است.' if ix==0 else 'Welcome to Sani IdeYab. Choose: 1. Feasibility; 2. Discovery; 3. Refresh. No research has started without approval.') if actual=='welcome' else LABEL[actual][ix]+('؛ هنوز رسید پیشرفت نداریم.' if ix==0 else '; no progress receipt yet.')
-    return {'schema_version':1,'locale':locale,'dir':'rtl' if ix==0 else 'ltr','state':actual,'pose':POSE[actual],'title':(('پیش‌نویس محفوظ','Draft saved')[ix] if report and report.get('status')=='draft_paused' else LABEL[actual][ix]),
-            'text':text,'progress':progress,'research_receipt_sha256':binding,'static_only':True,'reduced_motion':True,'network_calls':0,'rendered_in_host':False}
+    ui=present(actual,locale,mode=mode,previous=previous)
+    return {'schema_version':1,'presentation':ui,'locale':locale,'dir':'rtl' if ix==0 else 'ltr','state':actual,'pose':POSE[actual],'title':(('پیش‌نویس محفوظ','Draft saved')[ix] if report and report.get('status')=='draft_paused' else LABEL[actual][ix]),
+            'text':text,'progress':progress,'research_receipt_sha256':binding,'static_only':ui.get('preferred','png')=='png','reduced_motion':mode!='auto','network_calls':0,'rendered_in_host':False}
 
 
 def asset(pose):
-    try:
-        root=files('ideayab_engine').joinpath('sani_assets');m=json.loads(root.joinpath('manifest.json').read_text(encoding='utf8'));v=m['files'][pose];data=root.joinpath(v['file']).read_bytes()
-        if sha256(data).hexdigest()!=v['sha256']:return None
-        return v,data
-    except (OSError,KeyError,ValueError,ModuleNotFoundError):return None
+    return verified(pose, 'png')
 
 
 def render(view, *, mascot=True):
-    """Self-contained responsive static HTML; no script, external URL or tracking."""
-    ix=int(view['locale']=='en');loaded=asset(view['pose']) if mascot else None
+    """Honor explicit preferences and the OS setting. Never load a remote resource."""
+    ix=int(view['locale']=='en')
+    ui=view.get('presentation',{})
+    loaded=asset(view['pose']) if mascot and ui.get('kind')!='text' else None
     picture=''
     if loaded:
-        v,data=loaded;picture=f'<img class="sani" src="data:image/png;base64,{b64encode(data).decode("ascii")}" alt="{escape(v["alt_en" if ix else "alt_fa"],quote=True)}" width="{v["width"]}" height="{v["height"]}">'
+        v,data=loaded
+        alt=escape(v['alt_en' if ix else 'alt_fa'],quote=True)
+        picture=f'<img class="sani" src="data:image/png;base64,{b64encode(data).decode("ascii")}" alt="{alt}" width="164" height="164">'
+        if not view.get('reduced_motion',True):
+            source=''
+            for kind in ('webp','gif'):
+                animation=verified(view['pose'],kind)
+                if animation:
+                    src=b64encode(animation[1]).decode('ascii')
+                    source=f'<source type="image/{kind}" media="(prefers-reduced-motion: no-preference)" srcset="data:image/{kind};base64,{src}">'
+                    break
+            picture=f'<picture>{source}{picture}</picture>'
     names={'listings':('Listing','Listings'),'packages':('شناسه بسته','Package IDs'),'profiled':('صفحه محصول','Profiles'),'reviews':('نظر نگه‌داشته','Retained reviews'),'requests':('مصرف بودجه','Budget entries'),'request_cap':('سقف درخواست','Request cap'),'seconds':('ثانیه موتور','Engine seconds'),'seconds_cap':('سقف زمان','Time cap'),'uninspected_eligible':('واجد بررسی بدون PDP','Eligible without PDP')}
     names.update({'initial_usable':('PDP معتبر گروه اولیه','Initial usable PDPs'),'initial_eligible':('مخرج ثابت اولیه','Fixed initial denominator'),
         'current_usable':('PDP معتبر واجد فعلی','Current usable PDPs'),'current_eligible':('مخرج واجد فعلی','Current eligible denominator'),
@@ -138,8 +137,8 @@ def render(view, *, mascot=True):
     lang=escape(view['locale']);direction=escape(view['dir']);title=escape(view['title']);body=''.join('<div class="choice-line">'+escape(line)+'</div>' if line.startswith(('۱.','۲.','۳.','1.','2.','3.')) else '<p>'+escape(line)+'</p>' for line in view['text'].splitlines() if line.strip());stamp=escape(view.get('research_receipt_sha256') or ('بدون رسید پژوهش' if ix==0 else 'No research receipt'))
     fallback='' if picture else ('<p class="small">' + ('نمایش متنی؛ تصویر غیرفعال یا در دسترس نیست.' if ix==0 else 'Text view; mascot disabled or unavailable.')+'</p>')
     return f'''<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Sani | IdeYab — {title}</title><style>
-:root{{color-scheme:light;--navy:#0F172A;--teal:#5EEAD4;--cream:#FFF2D8;--honey:#DE9D4F}}*{{box-sizing:border-box}}body{{margin:0;background:#f8fafc;color:var(--navy);font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:1.85}}main{{max-width:820px;margin:0 auto;padding:22px}}.brand{{font-weight:700;letter-spacing:.03em;border-bottom:3px solid var(--teal);padding-bottom:10px}}header{{display:flex;align-items:center;gap:18px;margin:18px 0}}.sani{{max-width:136px;height:auto;border-radius:12px;object-fit:contain}}h1{{font-size:25px;line-height:1.5;margin:4px 0}}.small{{font-size:13px;color:#475569}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(122px,1fr));gap:10px}}.metric{{padding:10px;background:white;border:1px solid #cbd5e1;border-radius:10px;display:flex;flex-direction:column}}.metric span{{font-size:13px;color:#475569}}.metric strong{{font-size:20px;font-variant-numeric:tabular-nums}}.choices{{margin-top:18px;border-inline-start:4px solid #0f766e;background:white;border-radius:8px;padding:16px;overflow-wrap:anywhere}}.choices p{{margin:0 0 10px}}.choice-line{{border:1px solid #cbd5e1;background:#f8fafc;border-radius:10px;margin:10px 0;padding:12px;font-size:15px}}footer{{font-size:12px;color:#475569;overflow-wrap:anywhere;margin-top:18px}}@media(max-width:430px){{main{{padding:12px}}header{{gap:10px}}.sani{{max-width:90px}}h1{{font-size:20px}}}}@media(prefers-reduced-motion:reduce){{*{{animation:none!important;transition:none!important}}}}
-</style></head><body><main><div class="brand" dir="ltr">SANI | IDEYAB</div><header>{picture}<div><div class="small">{'نمای ثابت و آفلاین' if ix==0 else 'Offline snapshot'}</div><h1>{title}</h1>{fallback}</div></header><section class="grid" aria-label="{'شاخص‌های ثبت‌شده' if ix==0 else 'Recorded metrics'}">{cards}</section><section class="choices" aria-label="{'گزینه‌ها و محدودیت‌ها' if ix==0 else 'Choices and limitations'}">{body}</section><footer>{stamp}</footer></main></body></html>'''
+:root{{color-scheme:light;--navy:#0F172A;--teal:#5EEAD4;--cream:#FFF2D8;--honey:#DE9D4F}}*{{box-sizing:border-box}}body{{margin:0;background:#f6faf9;color:var(--navy);font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:1.85}}main{{max-width:820px;margin:0 auto;padding:clamp(12px,4vw,36px)}}.brand{{font-weight:700;letter-spacing:.03em;border-bottom:3px solid var(--teal);padding-bottom:10px}}header{{display:flex;align-items:center;gap:18px;margin:22px 0;padding:16px;background:linear-gradient(125deg,#d9f6ec,#fff6e2);border-radius:24px}}.sani{{display:block;max-width:100%;width:164px;height:auto;aspect-ratio:1;border-radius:18px;object-fit:contain}}header>div{{min-width:0;overflow-wrap:anywhere}}.metric{{min-width:0;overflow-wrap:anywhere}}h1{{font-size:26px;line-height:1.5;margin:4px 0}}.small{{font-size:13px;color:#475569}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(122px,1fr));gap:10px}}.metric{{padding:10px;background:white;border:1px solid #cbd5e1;border-radius:10px;display:flex;flex-direction:column}}.metric span{{font-size:13px;color:#475569}}.metric strong{{font-size:20px;font-variant-numeric:tabular-nums}}.choices{{margin-top:18px;border-inline-start:4px solid #0f766e;background:white;border-radius:8px;padding:16px;overflow-wrap:anywhere}}.choices p{{margin:0 0 10px}}.choice-line{{border:1px solid #cbd5e1;background:#f8fafc;border-radius:10px;margin:10px 0;padding:12px;font-size:15px}}footer{{font-size:12px;color:#475569;overflow-wrap:anywhere;margin-top:18px}}@media(max-width:430px){{main{{padding:12px}}header{{gap:10px}}.sani{{max-width:90px}}h1{{font-size:20px}}}}@media(prefers-reduced-motion:reduce){{*{{animation:none!important;transition:none!important}}}}
+</style></head><body><main><div class="brand" dir="ltr">SANI | IDEYAB</div><header>{picture}<div><div class="small">{'همراه پژوهش شما' if ix==0 else 'Your research companion'}</div><h1>{title}</h1>{fallback}</div></header><section class="grid" aria-label="{'شاخص‌های ثبت‌شده' if ix==0 else 'Recorded metrics'}">{cards}</section><section class="choices" aria-label="{'گزینه‌ها و محدودیت‌ها' if ix==0 else 'Choices and limitations'}">{body}</section><footer>{stamp}</footer></main></body></html>'''
 
 
 def campaign_preview(view, plan):

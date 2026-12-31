@@ -1,5 +1,10 @@
 # Changelog · تغییرات
 
+## v1.11.5 · Stable
+
+- هشت حرکت سانی را در گفت‌وگو و گالری آفلاین ببینید. ژست‌ها با وضعیت کار هماهنگ می‌شوند و امکان انتخاب تصویر ثابت یا فقط متن وجود دارد.
+- Add transparent WebP and GIF media, a keyboard-accessible gallery and local chat exports. Match poses to receipt state and suppress repeated images.
+
 ## v1.11.4 · Stable
 
 - جست‌وجو، شرح محصول و نظرهای نمایان بازار و مایکت را مستقل از مرورگر آماده کنید. وضعیت هر منبع و کار باقی‌مانده از روی رسیدها در دسترس است.
