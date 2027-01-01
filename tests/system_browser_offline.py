@@ -167,6 +167,60 @@ class BoundHTTP(unittest.TestCase):
         self.req.url='https://example.invalid/reviews'
         self.assertEqual(sb.public_click(self.req,self.tab,self.url,'more'),'origin')
 
+    def test_public_list_requires_explicit_origin_and_preflight(self):
+        self.tab.url=self.url
+        self.req.method='POST'
+        self.req.url='https://api.cafebazaar.ir/reviews/list'
+        self.req.resource_type='fetch'
+        self.req.is_navigation_request=lambda:False
+        self.req.headers.update({'content-type':'application/json','origin':'https://cafebazaar.ir'})
+        self.req.post_data_buffer=b'{"package":"org.example.synthetic","page":1}'
+        click=lambda:sb.public_click(self.req,self.tab,self.url,'more',sb.PUBLIC_LIST)
+        self.assertEqual(sb.public_click(self.req,self.tab,self.url,'more'),'origin')
+        self.assertIsNone(click())
+        old=self.req.url
+        for bad in (old+'?token=secret',old.replace('.ir/','.ir.invalid/'),old+'/publish',old+'/delete'):
+            self.req.url=bad
+            self.assertIsNotNone(click())
+        self.req.url=old
+        for bad in (b'{"package":"org.example.synthetic","rating":5}',b'{"package":"org.example.synthetic","write":2}'):
+            self.req.post_data_buffer=bad
+            self.assertIsNotNone(click())
+        self.req.post_data_buffer=b'{"package":"org.example.synthetic","page":1}'
+        self.v.op='more';self.v.public_ui=sb.PUBLIC_LIST
+        with patch.object(self.v,'read',side_effect=[(204,{},b''),(200,{},b'[]')]) as send:
+            self.v.handle(self.r)
+            self.assertEqual(send.call_count,2)
+            self.assertTrue(send.call_args_list[0].kwargs.get('preflight'))
+            self.assertEqual(self.v.count,2)
+        permissions={'access-control-allow-origin':'https://cafebazaar.ir',
+                     'access-control-allow-methods':'POST, GET','access-control-allow-headers':'Content-Type'}
+        self.assertTrue(sb.cors_read(permissions,True))
+        for x in permissions:
+            self.assertFalse(sb.cors_read({**permissions,x:'no'},True))
+
+    def test_preflight_denied_never_sends_body(self):
+        self.tab.url=self.url
+        self.req.method='POST'
+        self.req.url='https://api.cafebazaar.ir/comments/list'
+        self.req.resource_type='fetch'
+        self.req.is_navigation_request=lambda:False
+        self.req.headers.update({'content-type':'application/json','origin':'https://cafebazaar.ir'})
+        self.req.post_data_buffer=b'{"package":"org.example.synthetic","page":2}'
+        self.v.op='more';self.v.public_ui=sb.PUBLIC_LIST
+        conn=Mock()
+        conn.sock.server_hostname='api.cafebazaar.ir'
+        conn.sock.version.return_value='TLSv1.3'
+        conn.sock.getpeercert.return_value=b'test'
+        conn.getresponse.return_value.status=403
+        with patch.object(self.v,'connection',return_value=conn):
+            self.v.handle(self.r)
+            conn.request.assert_called_once()
+            self.assertEqual(conn.request.call_args.args[0],'OPTIONS')
+            self.assertIsNone(conn.request.call_args.kwargs['body'])
+            self.assertEqual(self.v.block,403)
+            self.assertEqual(self.v.count,1)
+
     def test_response_size_fence(self):
         conn=Mock()
         conn.sock.server_hostname='cafebazaar.ir'

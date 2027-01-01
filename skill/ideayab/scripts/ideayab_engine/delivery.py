@@ -26,7 +26,7 @@ def commands(sub):
         if name=='sani-plan':
             p.add_argument('--output',required=True,help='New prepared config outside the workspace')
             p.add_argument('--review-budget',help='Optional named-store public campaign limits')
-            p.add_argument('--review-route',choices=('auto','local','handoff','system','system-ui','verified'),default='auto')
+            p.add_argument('--review-route',choices=('auto','local','handoff','system','system-ui','system-list','verified'),default='auto')
             p.add_argument('--review-browser',help='Trusted installed browser path or auto for a bound local route')
             p.add_argument('--review-host',help='Approved non-secret host identifier for evidence handoff')
             p.add_argument('--review-exclude',action='append',default=[],metavar='STORE:PACKAGE',
@@ -90,7 +90,7 @@ def contract(cfg, p):
             and d['maximum']==total(p['budget'],d['reviews']), 'budget or store drift')
     r=d['routes']
     require(r==routes.policy(r['mode'],r['host'],r['slots'],r['exclude'],r.get('browser_sha256')), 'route policy drift')
-    if r['mode'] in ('system','system-ui'):
+    if r['mode'] in ('system','system-ui','system-list'):
         require(set(d['reviews'])=={'bazaar'},'system browser covers only public Bazaar review UI')
     for store,spec in d['reviews'].items():
         limits(store,routes.available(spec,store,r))
@@ -136,7 +136,7 @@ def prepare(args,root,load):
     if reserve and not args.review_host and mode=='auto' and (args.review_browser or cfg['intake']['dataset']=='real'):
         from .system_browser import recommend
         mode=recommend() if set(reserve)=={'bazaar'} else 'verified'
-    if mode in ('system','system-ui','verified'):
+    if mode in ('system','system-ui','system-list','verified'):
         from . import system_browser, review_supervisor
         require(reserve and not args.review_host,'explicit local route only')
         with review_supervisor.local_browser(args.review_browser or 'auto') as host:
@@ -317,11 +317,11 @@ def review(args,root,cfg,load):
               owner_choices=0,approval_sha256=args.approve_plan,automatic_replay=False)
     renewal=getattr(args,'approve_control_renewal',None)
     if renewal is not None:
-        require(ids and routing['mode'] in ('system','system-ui') and not args.review_preview and not args.start_handoff
+        require(ids and routing['mode'] in ('system','system-ui','system-list') and not args.review_preview and not args.start_handoff
                 and not args.host_proof and not args.host_capabilities and
                 routes.amendment_for(root,parent,q,store,ids)['approval_sha256']==renewal,
                 'explicit control amendment approval required')
-    if args.review_preview and ids and routing['mode'] in ('system','system-ui') and routes._paths(root,args.approve_plan,store)[0].exists():
+    if args.review_preview and ids and routing['mode'] in ('system','system-ui','system-list') and routes._paths(root,args.approve_plan,store)[0].exists():
         meta['control_spent']=True
         try:
             amendment=routes.amendment_for(root,parent,q,store,ids)

@@ -209,6 +209,11 @@ def compile_book(receipt,model,ledger,files):
     used=receipt['used_requests']
     reserved=sum(x['control_reserved'] for x in diag.values())
     ceiling=(receipt.get('delivery_policy') or {}).get('maximum',{}).get('requests')
+    initial=ceiling
+    extensions=[x['delta']['requests'] for x in receipt.get('choices',[])
+                if x.get('choice')=='continue' and x.get('user_confirmed') is True and 'parent_sha256' not in x]
+    if initial is not None:
+        ceiling=initial+sum(extensions)
     first=items[0] if items else {}
     metrics=[(fa(len(valid))+' از '+fa(len(records)),'صفحه با شرح معتبر'),
              ((fa(counts['target'])+' از '+fa(len(selected))) if model else fa(len(selected)),
@@ -254,6 +259,8 @@ def compile_book(receipt,model,ledger,files):
     if model:views.mark(b,2)
     scope_line=f'{fa(used)} اقدام فروشگاهی از {fa(receipt["budget"]["requests"])} اقدام فعال‌شده انجام شد. '
     scope_line+=f'زمان ثبت‌شدهٔ موتور {fa(round(receipt["elapsed_seconds"],1))} ثانیه از {fa(receipt["budget"]["seconds"])} ثانیه است.'
+    if initial is not None and extensions:
+        scope_line+=f' سقف طرح نخست {fa(initial)} اقدام بود. مجوزهای جداگانه در مجموع {fa(sum(extensions))} اقدام دیگر را پوشش دادند. سهم مصرف‌نشده به مرحلهٔ بعد منتقل نمی‌شود.'
     if ceiling is not None and reserved:
         scope_line+=f' با {fa(reserved)} جایگاه رزروشدهٔ کنترل مستقل، {fa(used+reserved)} از {fa(ceiling)} اقدام به حساب طرح منظور شد.'
     elif ceiling is not None and ceiling!=receipt['budget']['requests']:
@@ -288,6 +295,14 @@ def compile_book(receipt,model,ledger,files):
         b.card(label+'  |  صفحه‌ها و متن‌ها',
                f'{fa(len(ids))} مدخل، {fa(len(ids & valid))} صفحه با شرح معتبر، {fa(num)} متن کامل و {fa(take)} متن منتخب.')
         msg=route_text(diag.get(store))
+        if store not in diag:
+            windows=[r['public_window'] for r in receipt['receipts'] if
+                     r['task']['provider']==store and r['task']['stage']=='profile' and r.get('public_window')]
+            missing=sum(w['state']=='section_missing' for w in windows)
+            no_next=sum(w['state']=='no_public_next_observed' for w in windows)
+            if windows and missing+no_next==len(windows):
+                msg=(f'در {fa(missing)} صفحه بخش نظر پیدا نشد و در {fa(no_next)} صفحه کنترل عمومی برای ادامه دیده نشد. '
+                     'این مشاهده به همان صفحه‌ها محدود است و پایان فهرست را اثبات نمی‌کند.')
         b.card(label+'  |  ادامهٔ نظرها',msg,'teal')
         brief.append(label+'  •  '+msg)
     if len(b.current['blocks'])==0:b.card('پوشش نامعلوم','در این نوبت صفحهٔ قابل بررسی ثبت نشده است.')

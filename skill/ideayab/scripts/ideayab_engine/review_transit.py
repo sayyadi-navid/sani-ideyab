@@ -80,9 +80,9 @@ class Trace:
 
 def validate(rule,tasks,provider):
     check=rule['transit']
-    from .system_browser import PUBLIC_UI
+    from .system_browser import CLICK_POLICIES
     require(type(check) is dict and ('public_ui' not in check or
-            check['public_ui']==PUBLIC_UI and check.get('require_origin_tls') is True)
+            check['public_ui'] in CLICK_POLICIES and check.get('require_origin_tls') is True)
             and set(check)-{'require_origin_tls','public_ui'}=={'policy','first','fallback','host_sha256'}
             and ('require_origin_tls' not in check or
                  (check['require_origin_tls'] is True and check['fallback'] is None))
@@ -106,7 +106,7 @@ def contract(s,provider,rule,waiting,cohort_ids=None):
         route=s['plan'].get('delivery',{}).get('routes',{})
         denied=set(route.get('exclude',[]))
         attempted={r['task']['listing_id'] for r in s['receipts'] if r['task'].get('page_action')}
-        require(route.get('mode') in ('system-ui','system') and check['host_sha256']==route['browser_sha256']
+        require(route.get('mode') in ('system-ui','system','system-list') and check['host_sha256']==route['browser_sha256']
             and not waiting.get(provider) and not any(x['status']=='interrupted_unknown' for x in s['receipts']
                 if x['task']['provider']==provider) and not any(x.get('route_gate',{}).get('halted') for x in s['receipts']
                 if x['task']['provider']==provider),'unverified or unresolved route')

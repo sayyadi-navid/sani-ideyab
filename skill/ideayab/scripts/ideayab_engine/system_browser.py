@@ -70,7 +70,7 @@ def recommend():
 
 def binding(browser, mode):
     from .review_transit import host_info
-    if mode in ('system','system-ui'):
+    if mode in ('system','system-ui','system-list'):
         browser.browser._sani_verified = identity()
     return fp(host_info(browser.browser, browser.identity))
 
@@ -98,6 +98,24 @@ def public_resource(req, tab, url, op):
 
 # A distinct consent policy. It never upgrades an already authorized GET route.
 PUBLIC_UI='public-review-click/1'
+PUBLIC_LIST='public-review-list/2'
+CLICK_POLICIES=(PUBLIC_UI,PUBLIC_LIST)
+
+
+def cors_read(headers,preflight):
+    if headers.get('access-control-allow-origin') not in ('https://'+ORIGIN,'*'):
+        return False
+    def grants(k,v):
+        return v in [x.strip().lower() for x in headers.get(k,'').split(',')]
+    return not preflight or (grants('access-control-allow-methods','post') and
+                             grants('access-control-allow-headers','content-type'))
+
+
+def public_list_path(path):
+    # Test the visible page's own request. Never construct paths from these tokens.
+    return bool(re.fullmatch(r'/(?:api/|rest-v[0-9]+/|v[0-9]+/|apps?/|process/){0,4}'
+                    r'(?:get[-_]?)?(?:app[-_]?)?(?:reviews?|comments?)(?:[-_/]?list)?(?:request)?/?',path,re.I))
+
 
 
 def _read_arguments(raw,package):
@@ -140,7 +158,7 @@ def _read_arguments(raw,package):
     return isinstance(obj,(dict,list)) and valid(obj,0) and matched and marker
 
 
-def public_click(req,tab,url,op):
+def public_click(req,tab,url,op,mode=PUBLIC_UI):
     """Never derive, store or probe an endpoint. Reject mutations and unknown payloads."""
     if op not in ('more','expand') or req.method!='POST':
         return 'method'
@@ -150,10 +168,24 @@ def public_click(req,tab,url,op):
     target=urlsplit(url)
     p=urlsplit(req.url)
     if (target.scheme!='https' or target.netloc!=ORIGIN or p.scheme!='https'
-            or p.netloc!=ORIGIN or p.query or p.fragment or not req.url.isascii()
+            or p.fragment or not req.url.isascii() or len(req.url)>4096
+            or re.search(r'[\x00-\x20\x7f\\#]',req.url)
             or not re.fullmatch(r'/app/[A-Za-z0-9_.]+',target.path)):
-        return 'origin'
+        return 'invalid_address'
+    if p.netloc!=ORIGIN and (mode!=PUBLIC_LIST or p.netloc not in PUBLIC):
+        return 'origin' if mode==PUBLIC_UI else 'unlisted_host'
+    if p.query:
+        fields=p.query.split('&')
+        if (mode!=PUBLIC_LIST or len(fields)>6 or
+                len({x.split('=')[0] for x in fields})!=len(fields) or not all(
+                re.fullmatch(r'(?:page|size|limit|offset|count|pageSize|start)=[0-9]{1,6}',x)
+                for x in fields)):
+            return 'query'
+    if p.netloc!=ORIGIN and not public_list_path(p.path):
+        return 'unrecognized_listing'
     h=req.headers
+    if p.netloc!=ORIGIN and (h.get('origin')!='https://'+ORIGIN or 'next-action' in h):
+        return 'source'
     if (h.get('origin','https://'+ORIGIN)!='https://'+ORIGIN
             or any(k in h for k in ('authorization','cookie','x-api-key','x-csrf-token'))
             or h.get('content-type','').split(';')[0].lower() not in ('application/json','text/plain')):
@@ -165,9 +197,22 @@ def public_click(req,tab,url,op):
         if req.url!=url or 'text/x-component' not in h.get('accept','') or not re.fullmatch(
                 '[a-fA-F0-9]{32,64}',h['next-action']):
             return 'action'
+    elif mode==PUBLIC_LIST:
+        if not public_list_path(p.path):
+            return 'unknown_read'
     elif not re.fullmatch(r'/(?:api/)?(?:v[0-9]+/)?(?:apps?/)?(?:get[-_]?)?(?:reviews?|comments?)(?:[-_/]?list)?/?',p.path,re.I):
         return 'unknown_read'
+    if mode==PUBLIC_LIST and req.post_data_buffer and len(req.post_data_buffer)<=4096:
+        raw=req.post_data_buffer
+        if re.search(rb'"(?:rating|stars?|score|vote|submit|delete|write)"\s*:',raw,re.I):
+            return 'ambiguous_intent'
     if not _read_arguments(req.post_data_buffer,target.path.rsplit('/',1)[-1]):
+        raw=req.post_data_buffer or b''
+        if mode==PUBLIC_LIST:
+            if len(raw)>4096:return 'payload_size'
+            if not raw.startswith((b'[',b'{')):return 'encoding'
+            if target.path.rsplit('/',1)[-1].encode() not in raw:return 'package_unbound'
+            return 'unsupported_fields'
         return 'arguments'
     return None
 
@@ -224,7 +269,7 @@ class VerifiedWindow:
             conn.connect()
         return self._conn
 
-    def read(self, req):
+    def read(self, req, preflight=False):
         p = urlsplit(req.url)
         conn = self.connection(p.hostname)
         sock = conn.sock
@@ -239,8 +284,8 @@ class VerifiedWindow:
         sock.settimeout(self.remaining())
         payload=None
         if req.method=='POST':
-            require(self.public_ui==PUBLIC_UI and self.click_reads==1
-                    and public_click(req,self.tab,self.url,self.op) is None,'unbound public read')
+            require(self.public_ui in CLICK_POLICIES and self.click_reads==1
+                    and public_click(req,self.tab,self.url,self.op,self.public_ui) is None,'unbound public read')
             payload=req.post_data_buffer
             headers['Content-Type']=req.headers['content-type']
             headers['Origin']='https://'+ORIGIN
@@ -248,7 +293,14 @@ class VerifiedWindow:
                 headers['Next-Action']=req.headers['next-action']
         else:
             require(req.method=='GET','unexpected method')
-        conn.request(req.method,p.path+('?' + p.query if p.query else ''),body=payload,headers=headers)
+        cross=req.method=='POST' and p.netloc!=ORIGIN
+        if preflight:
+            require(cross and self.public_ui==PUBLIC_LIST,'invalid preflight')
+            headers={'Origin':'https://'+ORIGIN, 'Access-Control-Request-Method':'POST',
+                     'Access-Control-Request-Headers':'content-type','User-Agent':headers['User-Agent']}
+            payload=None
+        conn.request('OPTIONS' if preflight else req.method,
+                     p.path+('?' + p.query if p.query else ''),body=payload,headers=headers)
         sock.settimeout(self.remaining())
         response = conn.getresponse()
         status = response.status
@@ -292,14 +344,20 @@ class VerifiedWindow:
                'referrer-policy','cross-origin-resource-policy','cross-origin-opener-policy',
                'cross-origin-embedder-policy','permissions-policy','access-control-allow-origin',
                'access-control-allow-credentials','access-control-expose-headers','x-frame-options')}
+        if cross:
+            allow={k.lower():v for k,v in response.getheaders() if k.lower().startswith('access-control-')}
+            if (len(response.headers.get_all('Access-Control-Allow-Origin',[]))!=1
+                    or not cors_read(allow,preflight) or preflight and body):
+                self.error='cors_not_permitted'
+                raise ValueError('public permission missing')
         return status,safe,bytes(body)
 
     def handle(self, route):
         req=route.request
         try:
             self.remaining()
-            if req.method=='POST' and self.public_ui==PUBLIC_UI and self.op in ('more','expand'):
-                denied=public_click(req,self.tab,self.url,self.op)
+            if req.method=='POST' and self.public_ui in CLICK_POLICIES and self.op in ('more','expand'):
+                denied=public_click(req,self.tab,self.url,self.op,self.public_ui)
                 if denied or self.click_reads:
                     key='post_'+(denied or 'duplicate')
                     self.filtered+=1
@@ -330,6 +388,13 @@ class VerifiedWindow:
             self.count+=1
             if req.method=='POST':
                 self.click_reads+=1
+                if urlsplit(req.url).netloc!=ORIGIN:
+                    # A separate, charged preflight to exactly the requested resource.
+                    require(self.count<WIRE[self.op] and self.size<self.cap,'no preflight budget')
+                    self.read(req,preflight=True)
+                    self.remaining()
+                    require(self.size<self.cap,'response cap exhausted')
+                    self.count+=1
             status,headers,data=self.read(req)
             self.remaining()
             return route.fulfill(status=status,headers=headers,body=data)
@@ -421,7 +486,7 @@ def check_proof(m, control):
 def check_receipt(row, transport, ui=None):
     v=transport.get('system_https')
     if ui is not None:
-        require(ui==PUBLIC_UI and 'system_https' in transport['host'] and v and v.get('public_ui')==ui
+        require(ui in CLICK_POLICIES and 'system_https' in transport['host'] and v and v.get('public_ui')==ui
                 and type(v.get('click_reads')) is int and 0<=v['click_reads']<=min(1,v['calls'])
                 and (not v['click_reads'] or row['task']['page_action'] in ('more','expand')),
                 'unmatched public click policy')

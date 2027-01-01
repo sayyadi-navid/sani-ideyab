@@ -9,6 +9,7 @@ Use the [study workflow](delivery.md). For real local campaigns, supply `--revie
 | Choice | Evidence and authority |
 |---|---|
 | verified | Binds the installed browser and checks the public HTTPS control in the same process. The browser loads the public UI. |
+| system-list | Opt-in anonymous public list request. In addition to the product origin, only the page’s own request to api.cafebazaar.ir for an identifiable public list is eligible. Cross-origin permission is checked first. |
 | system-ui | The host verifies TLS as in system. The plan also binds anonymous review pagination after a visible click. |
 | system | Binds the renderer, platform TLS configuration and host proxy policy. First verify one W3C document. The offline renderer receives verified public reads through a one-use metered window. |
 | local | Explicit compatibility option with the origin check inside the first authorized Bazaar open. |
@@ -44,3 +45,7 @@ Continue on market-review-progress, market-host-next, market-handoff-claim, mark
 Sani discards embedded frames without loading them. Only the bound main document can establish identity. An unexpected top-level navigation, an access restriction or an unknown dispatch still stops the affected route.
 
 A completed HTTPS control can return a local navigation error before any store action. The offline `--review-preview` may then return a separate `amendment_sha256` for a single corrected diagnostic. Show its exact scope, unchanged deadline and reduced store allowance first. Pass `--approve-control-renewal DIGEST` on the same reviewed command only after explicit approval of that amendment. It consumes one of the remaining actions and its full resource allocation, and preserves both receipts. Never repeat a control automatically, transfer authority or change the host or queue.
+
+### Explicit public list scope
+
+Choose `--review-route system-list` in a new plan only with explicit approval for public-review-list/2. The website must initiate the actual review fetch in the same main frame during an authorized visible click. The exact payload must identify the product and a bounded page. Only numeric pagination parameters are accepted. No arbitrary service calls, arbitrary payloads, account operations or synthetic review URLs. The one allowed secondary origin requires a charged HTTPS OPTIONS check and explicit CORS permission before the list request. Both count inside the same four-read ceiling. On restriction, unsupported scope or unknown outcome, preserve the evidence and report the gap. Never use another route to repeat a failed action.

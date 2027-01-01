@@ -518,7 +518,7 @@ class Supervisor:
                     require(binding(self,routing['mode'])==routing['browser_sha256'],'changed browser at dispatch')
                 self.public_ui=(rule.get('transit') or {}).get('public_ui')
                 if self.public_ui:
-                    require(routing.get('mode') in ('system-ui','system') and routing.get('browser_sha256')
+                    require(routing.get('mode') in ('system-ui','system','system-list') and routing.get('browser_sha256')
                             and isinstance(getattr(self.browser,'_sani_verified',None),dict),
                             'no verified UI binding')
                 self.require_origin_tls=bool((rule.get('transit') or {}).get('require_origin_tls'))
