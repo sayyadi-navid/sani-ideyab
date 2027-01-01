@@ -86,6 +86,74 @@ class Local(unittest.TestCase):
         self.tab.locator('.comment-wrapper').first.evaluate('el=>el.setAttribute("aria-busy","true")')
         self.assertRaises(Exception,self.x.read,self.tab,task)
 
+    def test_bundled_modules_use_single_spend_and_two_equal_observations(self):
+        """Real browser, offline document and simulated host transport. No SDK or live claims."""
+        from routes import SKILL
+        from ideayab_engine import handoff
+        url='https://sani-fixture.invalid/app/org.example.stock'
+        markup=self.tab.content()
+        # A page route supplies a secure JS context for Web Crypto while the
+        # browser context remains offline. All other origins are already blocked.
+        self.tab.route(url,lambda r:r.fulfill(status=200,content_type='text/html; charset=utf-8',body=markup))
+        self.tab.goto(url,timeout=4000)
+        self.t['target_url']=url
+        self.bind(self.tab)
+        prev=self.prev['page_payload']['frame']
+        n=rc.utc()
+        c=dict(schema=handoff.VERSION,session=self.t['session'],host='offline-simulator',
+               proof='a'*64,probe='b'*64,permit='c'*64,attempt='unique-attempt',source='bazaar',
+               url=url,previous=prev['sha256'],version='1.4',role='direct',action='more',
+               control=self.t['visible_control'],started=n.isoformat(),deadline=(n+timedelta(seconds=30)).isoformat(),
+               budget=dict(calls=1,retry=0,wire_requests=1,records=20,seconds=25,wall_seconds=30,bytes=200000))
+        c=handoff.bind(c)
+        files=[(SKILL/'references'/f).read_text(encoding='utf-8') for f in
+               ['visible-dom.mjs','host-handoff.mjs','bounded-port.mjs']]
+        result=self.tab.evaluate("""async ([files,c,last])=>{
+            const moduleURL=s=>URL.createObjectURL(new Blob([s],{type:'text/javascript'}))
+            const reader=moduleURL(files[0])
+            const source=moduleURL(files[1].replace('./visible-dom.mjs',reader))
+            const binder=moduleURL(files[2])
+            const {preflight,transfer}=await import(source)
+            const {bindPort}=await import(binder)
+            let spends=0,clicks=0
+            const tab={id:c.session,url:async()=>location.href,playwright:{
+                async evaluate(fn,store){await new Promise(r=>setTimeout(r,7));return fn(store)}
+            }}
+            const b=document.querySelector('button')
+            b.onclick=()=>{
+                clicks++
+                b.previousElementSibling.insertAdjacentHTML('beforeend','<article class="page-module__q__review"><p>Fresh note.</p></article>')
+                b.innerText='همهٔ نظرها نمایش داده شد'; b.disabled=true
+            }
+            const port=bindPort({async spend(g){
+                spends++;return {command:g.single_action.command_sha256,fence:'f'.repeat(64),spent_at:new Date().toISOString()}
+            }},{async inspect(id){
+                return {proof:c.proof,host:c.host,session:id,probe:c.probe,hardDeadline:true,
+                    hardBytes:true,hardRequests:true,stopped:false,tlsVerified:true}
+            },async dispatchAndSeal(page,a,cap,fence){
+                if(a.kind!=='more'||a.label!==b.innerText||a.tab!==page.id)throw Error('wrong control')
+                b.click()
+                return {enforced:true,adapter:'offline-simulator',requests:1,elapsed_ms:1,wire_bytes:1024,fence}
+            }},c.proof)
+            const before=await preflight(tab,c,last,port)
+            const grant={single_action:c,slot:'e'.repeat(64),claimed:before.at}
+            const body=await transfer(tab,grant,last,port)
+            let rejected=false
+            try{await transfer(tab,grant,last,port)}catch{rejected=true}
+            for(const id of [reader,source,binder])URL.revokeObjectURL(id)
+            return {spends,clicks,rejected,body}
+        }""",[files,c,dict(observation=[prev['header'],prev['sha256']])])
+        self.assertEqual((result['spends'],result['clicks'],result['rejected']),(1,1,True))
+        body=result['body']
+        snap=body['snapshot']
+        header,checksum=snap['observation']
+        self.assertEqual(checksum,frame.digest(header))
+        self.assertEqual(header[8],frame.digest(snap['snapshot']))
+        self.assertEqual(snap['snapshot'][-1][0],'Fresh note.')
+        self.assertEqual(header[6][0][1],public_page.BAZAAR_FINISHED)
+        self.assertTrue(header[6][0][-1])
+        self.assertEqual(handoff.pair(c,body['handoff'],rc.utc().isoformat()),frame.digest(header[:11]))
+
     def test_isolated_chromium_control_supports_dispatch_guard_without_network(self):
         from ideayab_engine import review_route
         issued,rejected=[],[]

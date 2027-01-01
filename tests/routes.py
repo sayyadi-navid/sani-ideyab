@@ -381,6 +381,12 @@ class RouteHealth(unittest.TestCase):
         s['inflight']={'pending':True}
         self.assertFalse(self.route.permitted(s,'myket'))
 
+    def test_managed_reader_is_exactly_the_bundled_chromium_reader(self):
+        from ideayab_engine.review_supervisor import READER
+        module=(SKILL/'references'/'visible-dom.mjs').read_text(encoding='utf-8')
+        self.assertIn('tab.playwright.evaluate('+READER+',store)',module)
+        self.assertEqual(module.count('export async function readVisible('),1)
+
     def test_summary_is_neither_a_rating_nor_a_pager_nor_a_terminal(self):
         from ideayab_engine import public_page
         original=html('myket','Ledger','https://myket.ir/app/org.example.stock')
