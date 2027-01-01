@@ -15,7 +15,7 @@ ERRORS=('ERR_EMPTY_RESPONSE','ERR_CONNECTION_CLOSED','ERR_CONNECTION_RESET',
         'ERR_PROXY_CONNECTION_FAILED','ERR_TUNNEL_CONNECTION_FAILED','ERR_ABORTED',
         'ERR_CERT_AUTHORITY_INVALID','ERR_CERT_COMMON_NAME_INVALID','ERR_CERT_DATE_INVALID',
         'ERR_CERT_REVOKED','ERR_CERT_INVALID','ERR_SSL_PROTOCOL_ERROR',
-        'ERR_NETWORK_CHANGED','ERR_INTERNET_DISCONNECTED')
+        'ERR_NETWORK_CHANGED','ERR_INTERNET_DISCONNECTED','host_read_failed','unapproved_navigation')
 
 
 def browser_error(exc):
@@ -31,7 +31,9 @@ def browser_error(exc):
 def host_info(browser, identity):
     def numeric(s):
         return s if re.fullmatch(r'[0-9.]{1,40}',s) else 'unknown'
-    return dict(binary_sha256=identity, chromium=numeric(browser.version),
+    host=getattr(browser,'_sani_verified',None)
+    extra={'system_https':host} if isinstance(host,dict) else {}
+    return dict(**extra,binary_sha256=identity, chromium=numeric(browser.version),
         playwright=numeric(version('playwright')), platform=sys.platform,
         proxy_env_present=any(os.environ.get(k) for k in
             ('HTTPS_PROXY','https_proxy','HTTP_PROXY','http_proxy','ALL_PROXY','all_proxy')),

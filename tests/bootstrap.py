@@ -22,7 +22,7 @@ def check_delivery(d, wheelhouse):
     subprocess.run([*pip,'--only-binary=:all:','--require-hashes','-r',root/'tests/report-lock.txt'],
                    check=True,cwd=d,timeout=240)
     if wheelhouse:
-        package,=Path(wheelhouse).resolve().glob('ideayab_engine-1.11.9-*.whl')
+        package,=Path(wheelhouse).resolve().glob('ideayab_engine-1.11.10-*.whl')
     else:
         package=d/'source'
         shutil.copytree(root/'skill',package/'skill',ignore=shutil.ignore_patterns(

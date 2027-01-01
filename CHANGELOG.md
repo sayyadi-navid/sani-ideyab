@@ -1,5 +1,10 @@
 # Changelog · تغییرات
 
+## v1.11.10 · Stable
+
+- پیش از اجرای پژوهش، مسیر مرورگر و سهم دریافت نظرها را بررسی کنید. گزارش، متن‌های تازه و وضعیت هر مرحله را جداگانه نشان می‌دهد.
+- Bind review sessions to the selected browser and verified HTTPS transport. Track public reads and distinguish a successful continuation from new text and a documented end.
+
 ## v1.11.9 · Stable
 
 - چهار بخش گزارش جامع از یک مدل شواهد و تصمیم ساخته می‌شوند. از نیاز کاربر به معیار پذیرش و طراحی فنی بروید و متن‌های موافق و مخالف را در همان پرونده بخوانید.

@@ -205,6 +205,7 @@ class Supervisor:
         self.browser=browser
         self.identity=identity
         self.tabs={}
+        self.windows={}
         self.restricted=None
 
     def retained_probe(self,slots,queue,inspection):
@@ -221,6 +222,7 @@ class Supervisor:
         return self.port.probe(slots,queue)
 
     def retire(self,sid):
+        if sid in self.tabs:self.windows.pop(self.tabs[sid][1],None)
         self.port.close(sid)
 
     def fence(self,ctx,tab,url):
@@ -260,9 +262,15 @@ class Supervisor:
 
     def create(self,t):
         sid=uuid4().hex
-        ctx=self.browser.new_context(service_workers='block',accept_downloads=False)
+        mediated=isinstance(getattr(self.browser,'_sani_verified',None),dict)
+        ctx=self.browser.new_context(service_workers='block',accept_downloads=False,offline=mediated)
         try:
             tab=ctx.new_page()
+            if mediated:
+                from .system_browser import attach
+                attach(ctx,tab,self.windows)
+                self.tabs[sid]=ctx,tab,t['listing_id']
+                return sid
             if getattr(self,'require_origin_tls',False):
                 self.fence(ctx,tab,t['target_url'])
             def route(r):
@@ -343,9 +351,23 @@ class Supervisor:
                     if turn.sent:trace.event(event,obj)
                 hooks[name]=listener
                 ctx.on(name,listener)
+            pin=getattr(self.browser,'_sani_verified',None)
+            if isinstance(pin,dict):
+                from .system_browser import VerifiedWindow
+                try:
+                    self.windows[tab]=VerifiedWindow(tab,g['task']['target_url'],g['task']['page_action'],
+                        g['max_response_bytes'],turn.limit,lambda: bool(turn.sent) and not self.restricted
+                        and not turn.closed and not turn.late(),pin)
+                except (OSError,ValueError):
+                    turn.stop='local_prepare_error'
+                    self.restricted='transport_changed'
+                    return None
             return self._observe(turn,g,prev,sid,trace)
         finally:
             turn.transport=trace.finish()
+            window=self.windows.pop(tab,None)
+            if window is not None:
+                turn.transport['system_https']=window.seal()
             for name,listener in hooks.items():ctx.remove_listener(name,listener)
 
     def _observe(self,turn,g,prev,sid,trace):
@@ -358,7 +380,7 @@ class Supervisor:
         def timeout():
             ms=int(1000*min((turn.until-rc.utc()).total_seconds(),turn.limit-time.monotonic()))-150
             if ms<=0:raise TimeoutError
-            return min(ms,25000)
+            return ms if tab in self.windows else min(ms,25000)
         def failed(status,**fields):
             elapsed=max(0,(rc.utc()-rc.instant(g['campaign']['started_at'])).total_seconds())
             return dict(base,status=status,tool_calls=int(bool(turn.sent)),seconds=min(cap,elapsed),**fields)
@@ -367,14 +389,21 @@ class Supervisor:
             target=self.check(tab,t,sid,prev)
             self.port.target=target
             doc=portable.dispatch(self.port,turn,g,sid,timeout)
+            window=self.windows.get(tab)
+            if window and window.block:self.restricted=window.block
             if self.restricted:raise Restriction()
+            if window:require(not window.error,'unavailable host transport')
             if target is None:
                 if not doc:raise TimeoutError
                 if doc.status!=200:
                     if doc.status in eng.rp.ACCESS_HTTP:raise Restriction()
                     return failed('unavailable',document_status=doc.status)
                 if getattr(self,'require_origin_tls',False):
-                    trace.doc.update(self.attest(doc,tab,t['target_url']))
+                    if window:
+                        from .system_browser import attest
+                        trace.doc.update(attest(doc,tab,window))
+                    else:
+                        trace.doc.update(self.attest(doc,tab,t['target_url']))
                     require(trace.main is doc.request and not trace.partial and not self.restricted,
                             'unverified response provenance')
             before=prev.get('page_payload',{}).get('frame',{}).get('header')
@@ -382,6 +411,11 @@ class Supervisor:
             candidate=None
             while True:
                 timeout()
+                if window:
+                    if window.block:
+                        self.restricted=window.block
+                        raise Restriction()
+                    require(not window.error,'host read incomplete')
                 self.guard(tab,t['target_url'])
                 if group.count()==1 and group.is_visible():
                     busy=group.locator('[aria-busy="true"],progress').count()
@@ -413,12 +447,16 @@ class Supervisor:
                         candidate=None
                 else:candidate=None
                 tab.wait_for_timeout(min(300,timeout()))
+            if window and window.block:self.restricted=window.block
             if self.restricted:raise Restriction()
+            require(not window or not window.error,'incomplete host transport')
             require(not turn.late() and tab.url==t['target_url'],'late or redirected')
             h=[t['target_url'],sid,*v[:5],len(rows),digest,v[6],v[7],rc.utc().isoformat(),g['permit_sha256']]
             observation=dict(observation=[h,frame.digest(h)],snapshot=rows,dispatch_at=turn.sent)
             return frame.response(g,observation,prev,g['campaign']['started_at'])
         except Exception as exc:
+            window=self.windows.get(tab)
+            if window and window.block:self.restricted=window.block
             if self.restricted or isinstance(exc,Restriction):
                 return failed('blocked',access_restricted=True,
                               http_status=self.restricted if type(self.restricted) is int else None)
@@ -427,7 +465,7 @@ class Supervisor:
                     'control_changed' if isinstance(exc,ValueError) else 'local_prepare_error')
                 return None
             from .review_transit import browser_error
-            code=browser_error(exc)
+            code=(window and window.error) or browser_error(exc)
             return failed('interrupted_unknown',observed_error=code)
 
     def _defer_closed(self,cfg,workspace,s,t):
@@ -469,6 +507,10 @@ class Supervisor:
                     plan_sha256=approval,all_in_seconds=time.monotonic()-start,
                     checkpoint_sha256=sb.state_hash(s),depth='unknown',automatic_replay=False)
             if not probe:
+                routing=s['plan'].get('delivery',{}).get('routes',{})
+                if routing.get('browser_sha256'):
+                    from .system_browser import binding
+                    require(binding(self,routing['mode'])==routing['browser_sha256'],'changed browser at dispatch')
                 self.require_origin_tls=bool((rule.get('transit') or {}).get('require_origin_tls'))
                 if rule.get('transit'):
                     require(isinstance(self.port,portable.LocalPort),'conditional transit requires native transfer telemetry')

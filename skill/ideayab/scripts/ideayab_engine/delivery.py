@@ -26,7 +26,8 @@ def commands(sub):
         if name=='sani-plan':
             p.add_argument('--output',required=True,help='New prepared config outside the workspace')
             p.add_argument('--review-budget',help='Optional named-store public campaign limits')
-            p.add_argument('--review-route',choices=('auto','local','handoff'),default='auto')
+            p.add_argument('--review-route',choices=('auto','local','handoff','system','verified'),default='auto')
+            p.add_argument('--review-browser',help='Trusted installed browser path or auto for a bound local route')
             p.add_argument('--review-host',help='Approved non-secret host identifier for evidence handoff')
             p.add_argument('--review-exclude',action='append',default=[],metavar='STORE:PACKAGE',
                            help='Exclude a previously unresolved product from browser actions (repeatable)')
@@ -87,7 +88,9 @@ def contract(cfg, p):
     require(all(p['budget']['per_provider'].get(k,0) for k in d['reviews'])
             and d['maximum']==total(p['budget'],d['reviews']), 'budget or store drift')
     r=d['routes']
-    require(r==routes.policy(r['mode'],r['host'],r['slots'],r['exclude']), 'route policy drift')
+    require(r==routes.policy(r['mode'],r['host'],r['slots'],r['exclude'],r.get('browser_sha256')), 'route policy drift')
+    if r['mode']=='system':
+        require(set(d['reviews'])=={'bazaar'},'system browser covers only public Bazaar review UI')
     for store,spec in d['reviews'].items():
         limits(store,routes.available(spec,store,r))
     return deepcopy(d)
@@ -127,7 +130,18 @@ def prepare(args,root,load):
     reserve=load(args.review_budget) if args.review_budget else {}
     require(type(reserve) is dict,'review budget must map stores to limits')
     at=rc.utc()
-    routing=routes.policy(args.review_route,args.review_host,args.review_slots,args.review_exclude)
+    mode=args.review_route
+    pin=None
+    if reserve and not args.review_host and mode=='auto' and (args.review_browser or cfg['intake']['dataset']=='real'):
+        from .system_browser import recommend
+        mode=recommend() if set(reserve)=={'bazaar'} else 'verified'
+    if mode in ('system','verified'):
+        from . import system_browser, review_supervisor
+        require(reserve and not args.review_host,'explicit local route only')
+        with review_supervisor.local_browser(args.review_browser or 'auto') as host:
+            pin=system_browser.binding(host,mode)
+            host.probe(args.review_slots,'0'*64)
+    routing=routes.policy(mode,args.review_host,args.review_slots,args.review_exclude,pin)
     cfg['delivery']=dict(routes=routing,version=VERSION,build=[__version__,BUILD],case=fp(str(root)),
         config_sha256=fp(cfg),nonce=secrets.token_hex(16),issued_at=at.isoformat(),
         expires_at=(at+timedelta(seconds=args.valid_for)).isoformat(),
@@ -174,6 +188,7 @@ def check_child(parent, prior, choice):
     require(all(store+':'+sel['review_set']['pages'][lid]['locator'][2] not in denied
                 for lid in ids),'previously quarantined target')
     if runtime:
+        require(policy['routes']['mode']!='handoff','handoff required')
         h=runtime['host']
         require(c['listings']==(ids if denied else 'all_eligible') and c['expires_at']==policy['expires_at']
                 and not runtime['rebuild'] and not runtime['ui_recovery'] and not runtime['replan_expired']
@@ -231,7 +246,7 @@ def _transit(store,ids,proof):
     if store!='bazaar':
         return None
     from .review_transit import POLICY
-    if proof.get('kind')=='charged_origin':
+    if proof.get('kind')=='charged_origin' or proof.get('measurement',{}).get('system_https'):
         return dict(policy=POLICY,first=ids[0],fallback=None,host_sha256=proof['host_sha256'],
                     require_origin_tls=True)
     return dict(policy=POLICY,first=ids[0],fallback=ids[1] if len(ids)>1 else None,
@@ -296,6 +311,8 @@ def review(args,root,cfg,load):
         return dict(meta,review_status='preview' if ids else 'no_eligible_control',
                     network_calls=0,grants_authority=False,terminal=False)
     slots=min(len(ids),routing['slots'])
+    if routing.get('browser_sha256'):
+        require(not args.start_handoff and not args.host_proof and not args.host_capabilities,'sealed local route')
     if args.start_handoff or args.host_proof:
         kind=routes.select(routing,True)
     else:
@@ -317,6 +334,9 @@ def review(args,root,cfg,load):
                     campaign_sha256=choice['plan_sha256'],adapter='handoff',
                     next_command='market-review-progress',market_dispatch=False)
     with review_supervisor.local_browser(args.browser) as host:
+        if routing.get('browser_sha256'):
+            from .system_browser import binding
+            require(binding(host,routing['mode'])==routing['browser_sha256'],'browser or host trust changed')
         probe=host.probe(slots,q)
         proof=routes.local_proof(host,root,parent,q,store,ids,probe)
         if not routes.origin(routing,store) and proof['measurement']['status']!='PASS':

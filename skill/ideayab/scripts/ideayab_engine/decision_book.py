@@ -169,6 +169,8 @@ def route_text(v):
         reason='هیچ اقدام تعاملی ثبت نشد.'
     else:
         reason=f'از {fa(n)} اقدام تعاملی، {fa(v.get("failed",0))} اقدام به نتیجهٔ موفق نرسید.'
+    if n and 'attempted_continuations' in v:
+        reason+=f' از {fa(v["opens"])} اقدام برای باز کردن صفحه و {fa(v["attempted_continuations"])} تلاش برای ادامه، {fa(v["new_texts"])} متن کامل تازه ثبت شد.'
     if v.get('no_control') or v.get('missing'):
         reason+=f' در {fa(v["no_control"])} صفحه دکمهٔ ادامه دیده نشد و در {fa(v["missing"])} صفحه بخش نظرها پیدا نشد.'
     return (reason+f' ادامهٔ موفق {fa(v["successful_continuations"])}، باز کردن متن بلند {fa(v.get("expands",0))}، '

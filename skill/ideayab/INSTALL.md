@@ -1,8 +1,8 @@
 # راه‌اندازی سانی روی Windows و Linux | Native setup
 
-**1.11.9 · 9PRODUCT** · نسخهٔ پایدار · Stable
+**1.11.10 · 10ROUTES** · نسخهٔ پایدار · Stable
 
-[اسکیل ۱٫۱۱٫۹](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.9/sani-ideyab-v1.11.9-skill.zip) را دریافت و هش آن را با [فهرست فایل‌های انتشار](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.9/sani-ideyab-v1.11.9-SHA256SUMS.txt) تطبیق دهید. برای ارتقا پوشهٔ کامل اسکیل را در یک پروژهٔ خصوصی تازه نصب کنید و نسخه و پرونده‌های قبلی را جدا نگه دارید.
+[اسکیل ۱٫۱۱٫۱۰](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.10/sani-ideyab-v1.11.10-skill.zip) را دریافت و هش آن را با [فهرست فایل‌های انتشار](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.10/sani-ideyab-v1.11.10-SHA256SUMS.txt) تطبیق دهید. برای ارتقا پوشهٔ کامل اسکیل را در یک پروژهٔ خصوصی تازه نصب کنید و نسخه و پرونده‌های قبلی را جدا نگه دارید.
 
 Use `python -I -B sani.py sani-wizard --gallery --output NEW_FILE.html` in the verified Skill directory with a fresh absolute output path in your private folder. Open the saved file locally. [Chat media and motion preferences](references/presence.md).
 
@@ -32,7 +32,7 @@ $case = Join-Path $PWD 'case-01'
 python -I -S -B .\.agents\skills\ideayab\check_native.py --workspace "$case"
 ```
 
-این فرمان فایل‌های مهارت، هویت موتور، نوشتن، قفل، جابه‌جایی، بازخوانی و ساخت یک طرح مصنوعی را بررسی می‌کند. مسیر پرونده می‌تواند تازه ساخته شود. برای ویندوز، انتظار `READY`، `9PRODUCT`، `windows-ntfs`، `SUPPORTED`، `network_calls=0` و `grants_authority=false` داشته باشید. مسیر باید محلی، خصوصی، قابل نوشتن و روی NTFS ثابت باشد. در صورت خطا، کد سیستم و نام مرحله را بررسی کنید. از مسیر شبکه‌ای، لینک، junction یا تغییر سیاست‌های امنیتی برای عبور از خطا استفاده نکنید.
+این فرمان فایل‌های مهارت، هویت موتور، نوشتن، قفل، جابه‌جایی، بازخوانی و ساخت یک طرح مصنوعی را بررسی می‌کند. مسیر پرونده می‌تواند تازه ساخته شود. برای ویندوز، انتظار `READY`، `10ROUTES`، `windows-ntfs`، `SUPPORTED`، `network_calls=0` و `grants_authority=false` داشته باشید. مسیر باید محلی، خصوصی، قابل نوشتن و روی NTFS ثابت باشد. در صورت خطا، کد سیستم و نام مرحله را بررسی کنید. از مسیر شبکه‌ای، لینک، junction یا تغییر سیاست‌های امنیتی برای عبور از خطا استفاده نکنید.
 
 ۴. نمونهٔ درخواست در گفت‌وگوی تازه با مهارت انتخاب‌شده
 
@@ -64,11 +64,11 @@ Run `sani-doctor` after verifying the Skill. Use the [browser guide](references/
 
 ## Optional CLI | نصب اختیاری خط فرمان
 
-Use a fresh virtual environment and the matching file `ideayab_engine-1.11.9-py3-none-any.whl`. Read the matching wheel digest in the verified release checksums. Verify the digest independently before installing. From the directory holding that wheel on Windows, run the following commands.
+Use a fresh virtual environment and the matching file `ideayab_engine-1.11.10-py3-none-any.whl`. Read the matching wheel digest in the verified release checksums. Verify the digest independently before installing. From the directory holding that wheel on Windows, run the following commands.
 
 ```powershell
 python -m venv .venv-sani
-.\.venv-sani\Scripts\python.exe -m pip install --no-deps --no-index .\ideayab_engine-1.11.9-py3-none-any.whl
+.\.venv-sani\Scripts\python.exe -m pip install --no-deps --no-index .\ideayab_engine-1.11.10-py3-none-any.whl
 .\.venv-sani\Scripts\ideayab.exe --build-info
 .\.venv-sani\Scripts\ideayab.exe host-capabilities --workspace "$case"
 ```
@@ -76,3 +76,9 @@ python -m venv .venv-sani
 On Linux use `python3 -m venv .venv-sani` and the executables in `.venv-sani/bin/`. The wheel is optional for the standalone Skill. Keep the original filename when using `verify_install.py`. Confirm the archive before trusting bundled verification tools. Selecting an older verified installation requires its matching snapshot. A pinned workspace stores the engine version in its verification policy. Start a fresh case when changing versions and retain the original installation for its previous cases. Never transfer live grants or retry an unresolved operation.
 
 کد و اسناد تحت مجوز MIT هستند. حقوق تصاویر در [NOTICE](NOTICE) آمده است.
+
+## Interactive review setup
+
+Use `sani-doctor --workspace CASE --browser auto --probe-browser` offline. Add `--review-route auto --review-browser auto` to a new study with a review reserve. Inspect the selected route, control and browser resource budget before approval. Use the same trusted executable with `--browser` during the run.
+
+[Browser routes · مسیرهای مرورگر](references/routes.md)

@@ -101,6 +101,7 @@ def _click_test(host):
 
 
 def inspect(workspace, browser=None, probe=False):
+    from .system_browser import recommend
     code = None
     try:
         storage = secure_io.probe(workspace)
@@ -139,4 +140,7 @@ def inspect(workspace, browser=None, probe=False):
                        check=launch,reason=reason,route='playwright',handoff='UNKNOWN',
                        can_dispatch=False,help_fa=MESSAGES[reason]),
                 next_fa=MESSAGES[code or 'http'], store_requests=0, grants_authority=False,
+                preflight={'offline_only': True,'https':'UNKNOWN','store':'UNKNOWN',
+                  'next':'seal_and_verify_before_market','transport_recommendation':
+                     recommend()},
                 automatic_fallback=False)

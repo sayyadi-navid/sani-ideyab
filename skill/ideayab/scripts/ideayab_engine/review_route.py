@@ -21,20 +21,30 @@ PROTOCOLS = ('TLS 1.2', 'TLS 1.3')
 IDENTITY = re.compile(r'[a-zA-Z0-9._-]{1,80}')
 
 
-def policy(mode, host, slots, exclude=()):
+def policy(mode, host, slots, exclude=(), binding=None):
     require(type(exclude) in (tuple,list) and len(exclude)<=5000
             and all(isinstance(v,str) and len(v)<=300 and
                     re.fullmatch(r'(bazaar|myket):[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+',v)
                     for v in exclude) and len(exclude)==len(set(exclude)),
             'use one store:package exclusion per quarantined product')
-    require(mode in ('auto', 'local', 'handoff') and type(slots) is int and 1 <= slots <= 16,
+    require(mode in ('auto', 'local', 'handoff','system','verified') and type(slots) is int and 1 <= slots <= 16,
             'invalid browser policy')
     require((host is None or isinstance(host, str) and IDENTITY.fullmatch(host))
             and (mode != 'handoff' or host) and (mode != 'local' or host is None),
             'provide a trusted host identity for handoff')
-    return dict(schema=VERSION, mode=mode, host=host, slots=slots, control=dict(CONTROL), exclude=sorted(exclude),
+    extras={}
+    if mode in ('system','verified'):
+        from .system_browser import WIRE,VERSION as TRANSPORT
+        require(host is None and isinstance(binding,str) and re.fullmatch('[0-9a-f]{64}',binding),
+                'verified local renderer required')
+        extras=dict(browser_sha256=binding)
+        if mode=='system':
+            extras.update(transport=TRANSPORT,wire_limits=dict(WIRE))
+    else:
+        require(binding is None,'unapproved binding')
+    return dict(**extras,schema=VERSION, mode=mode, host=host, slots=slots, control=dict(CONTROL), exclude=sorted(exclude),
                 independent_check='one_distinct_bazaar_open', retry=False,
-                bazaar_transport=('charged_origin' if not host else 'separate_control'),
+                bazaar_transport=('charged_origin' if not host and not extras else 'separate_control'),
                 store_scope='current_reviewed_queue', cross_route_after_dispatch=False)
 
 
@@ -110,7 +120,7 @@ def permitted(s, store):
 
 def select(route, managed=False):
     if managed:
-        require(route['mode']!='local' and route['host'], 'unapproved handoff host')
+        require(route['mode'] in ('auto','handoff') and route['host'], 'unapproved handoff host')
         return 'handoff'
     require(route['mode']!='handoff','managed host proof required')
     return 'local'
@@ -171,6 +181,9 @@ def one_document(ctx, page, until, issued, rejected):
 
 def tls_check(host, timeout=15):
     """One document in this browser, no other requests, redirects, JS or downloads."""
+    if getattr(host.browser,'_sani_verified',None) and isinstance(host.browser._sani_verified,dict):
+        from .system_browser import control
+        return control(host,min(timeout,CONTROL['seconds']))
     before = time.monotonic()
     ctx = None
     issued = []
@@ -245,6 +258,13 @@ def validate_proof(proof, parent, queue, store, ids, kind, fresh=False):
     m=proof['measurement']
     route=d['routes']
     select(route,kind=='handoff')
+    if route.get('browser_sha256'):
+        require(kind=='local' and proof['host_sha256']==route['browser_sha256'],'changed renderer')
+    if route['mode']=='system':
+        from .system_browser import check_proof
+        check_proof(m,CONTROL)
+    else:
+        require('system_https' not in m,'unapproved transport')
     start=rc.instant(t['issued'])
     expiry=rc.instant(t['deadline'])
     when=rc.instant(proof['checked'])
@@ -278,6 +298,8 @@ def local_proof(host, root, parent, queue, store, ids, probe):
                     queue=queue,store=store,scope=ids,host_sha256=fp(info),
                     probe_sha256=probe['probe_sha256'],checked=rc.utc().isoformat(),
                     measurement=dict(status='PENDING',requests=0,store_health='UNKNOWN'))
+    pin=parent['delivery']['routes'].get('browser_sha256')
+    require(not pin or fp(info)==pin,'browser or network binding changed')
     t=issue(root,parent,queue,store,ids,'local')
     return finish(root,t,tls_check(host),fp(info),probe['probe_sha256'])
 
@@ -304,7 +326,7 @@ def handoff_proof(root, parent, queue, store, ids, report):
 def choose(route, capabilities, queue, slots):
     """Select before reserving, from explicit, current, local host signals only."""
     from . import portable
-    if route['mode']=='local':
+    if route['mode'] in ('local','verified','system'):
         return 'local'
     if capabilities and route['host']:
         now=rc.utc()
@@ -390,5 +412,11 @@ def report_status(root, receipt):
             explicit_ends=len(ended),profiles=len(roots),excluded=held,
             missing=sum(r['public_window']['state']=='section_missing' for r in roots),
             no_control=sum(r['public_window']['state']=='no_public_next_observed' for r in roots),
+            mode=(receipt['delivery_policy'].get('routes') or {}).get('mode'),
+            new_texts=sum((r.get('public_window') or {}).get('last_added',0) for r in steps
+                          if r['status']=='ok' and not r.get('public_overflow')),
+            attempted_continuations=sum(r['task']['page_action']=='more' and bool(r.get('tool_calls_reported')) for r in steps),
+            network_reads=sum((((r.get('runtime') or {}).get('transport') or {}).get('system_https') or {}).get('calls',0)
+                              for r in steps) if receipt['delivery_policy'].get('routes',{}).get('mode')=='system' else None,
             complete_claim=False)
     return out

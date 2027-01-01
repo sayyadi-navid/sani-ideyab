@@ -1546,7 +1546,8 @@ def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None
         require(isinstance(rows, list) and len(rows) <= reservation['max_records'] and (status == 'ok' or not rows), 'invalid host rows')
         require(status != 'ok' or isinstance(response.get('source_receipt'), str) and response['source_receipt'].strip(), 'actual host source/model receipt required')
         probe={**reservation,'status':status}
-        room=meter.receive(probe,response)
+        wire=((getattr(_turn,'transport',None) or {}).get('system_https') or {}).get('body_bytes')
+        room=meter.receive(probe,response,wire)
         if attestation:
             weight=max(len(handoff.canonical_json(response).encode()),len(handoff.canonical_json(dict(handoff=attestation['evidence'],snapshot=response,slot=attestation['claim']['slot'])).encode()))
             weight=max(weight,attestation.get('meter',{}).get('wire_bytes',0))

@@ -3,6 +3,7 @@ import os
 import shutil
 from ideayab_engine import secure_io, public_page
 from pathlib import Path
+from system_browser_offline import BoundHTTP, rendered_flow
 from tempfile import TemporaryDirectory
 from datetime import timedelta
 import json
@@ -71,6 +72,9 @@ class Local(unittest.TestCase):
     def event(self,action):
         self.tab.evaluate('()=>{'+self.code+action+';};}')
         return self.x.observe(self.h,self.g,self.prev,self.t['session'])
+
+    def test_verified_renderer(self):
+        rendered_flow(self)
 
     def test_myket_visible_only(self):
         from routes import html
