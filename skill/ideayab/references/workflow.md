@@ -6,6 +6,8 @@
 
 Show the welcome pose on activation. Follow the verified `presentation` field at later milestones. The local gallery is separate from case status.
 
+Use [the integrated delivery workflow](delivery.md) for a full study. The planning and additional approval steps below apply to separate manual stages outside the approved plan. Apply the evidence and safety rules to both paths.
+
 ## English
 
 | Step | Operator check | Stop or continue |
@@ -28,7 +30,9 @@ Show the welcome pose on activation. Follow the verified `presentation` field at
 
 ## فارسی
 
-ابتدا هویت `5MOTION` و مسیر خصوصی را با `host-capabilities --workspace CASE` بررسی کن. همان مسیر را به `market-plan` بده. بدون تأیید قابلیت ذخیره روی مسیر واقعی از کاربر مجوز اجرا نگیر.
+برای پژوهش کامل، از [مسیر یکپارچهٔ تحویل](delivery.md) استفاده کن. دستورهای مرحله‌ای و تأیید مجدد در این بخش برای کار جداگانهٔ خارج از طرح تأییدشده‌اند. قواعد شاهد و ایمنی در هر دو مسیر برقرارند.
+
+ابتدا هویت `6DELIVERY` و مسیر خصوصی را با `host-capabilities --workspace CASE` بررسی کن. همان مسیر را به `market-plan` بده. بدون تأیید قابلیت ذخیره روی مسیر واقعی از کاربر مجوز اجرا نگیر.
 
 ۱. در `intake` مخاطب، مسئله و دامنه را بررسی کن. در `market-plan` درخواست‌ها، زمان، تلاش مجدد، حجم و ظرفیت رکوردها را نشان بده. پیش از تماس، همان طرح و محدودهٔ مجاز را به تأیید کاربر برسان.
 

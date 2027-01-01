@@ -3,7 +3,7 @@ name: ideayab
 description: Use Sani IdeYab to assess an idea, discover opportunities for an audience or review a previous study in Persian or English. Return a scoped plan or an evidence-linked decision draft with gaps and counterevidence.
 ---
 
-# Sani | IdeYab · 1.11.5 · 5MOTION
+# Sani | IdeYab · 1.11.6 · 6DELIVERY
 
 ## Show Sani in this conversation
 
@@ -15,10 +15,16 @@ Start with [the workflow](references/workflow.md). See [setup](INSTALL.md) for C
 
 Stable release for Windows and Linux. Verify the exact installation in [INSTALL.md](INSTALL.md). Never silently fall back to another copy on PATH. The workflow plugin handles intake only.
 
+## Default research and delivery
+
+Read [one approved study](references/delivery.md) before proposing a public Android study in Iran. Use `sani-plan` with a fresh private case, the chosen font pair and all intended store allocations. Show the total cost, time, expiry, operations, conditional review scope and exact hash once. On express approval, use `sani-run`, adjudicate the evidence yourself, finish authorized review campaigns and use `sani-deliver` against the newest receipt. Deliver the actual illustrated PDF and HTML. Do not replace them with a hand-built summary. Use manual `market-*` planning for a separately requested stage or a different contract.
+
+از اطلاعات موجود استفاده کن و فقط سؤال‌های لازم را یک‌جا بپرس. بودجه و زمان کل را با ذخیرهٔ نظرها در یک طرح نشان بده. پس از تأیید، تا تحویل دو فایل پیش برو. در محدودهٔ معتبر برای خواندن، تحلیل، ادامهٔ مجاز و ساخت گزارش دوباره سؤال نکن. وضعیت داخلی `awaiting_user` به‌تنهایی درخواست تصمیم تازه نیست. اگر سقف تمام شد یا مانعی پیش آمد، گزارش موجود و علت توقف را بده. برای ادامهٔ خارج از طرح، مجوز تازه لازم است.
+
 ## Check storage before asking for execution
 
-- For real work choose a separate private, writable folder in the approved area. From this Skill use `python -I -S -B check_native.py --workspace ABSOLUTE_CASE`. Use the host’s native Python. Check `5MOTION` and `READY`. A CLI installation uses `ideayab --build-info` and `ideayab host-capabilities --workspace ABSOLUTE_CASE`.
-- Check `storage.workspace=SUPPORTED` before proposing execution. Pass the same path to `market-plan CONFIG --workspace ABSOLUTE_CASE` and the eventual research command. A preview without a path cannot attest storage. On failure report the stage and system code, preserve the original case and stop before requesting consent. Never treat a successful local check as network, browser or owner authority.
+- For real work choose a separate private, writable folder in the approved area. From this Skill use `python -I -S -B check_native.py --workspace ABSOLUTE_CASE`. Use the host’s native Python. Check `6DELIVERY` and `READY`. A CLI installation uses `ideayab --build-info` and `ideayab host-capabilities --workspace ABSOLUTE_CASE`.
+- Check `storage.workspace=SUPPORTED` before proposing execution. Pass the same path to `sani-plan CONFIG --workspace ABSOLUTE_CASE --output PREPARED` and the eventual research command. A preview without a path cannot attest storage. On failure report the stage and system code, preserve the original case and stop before requesting consent. Never treat a successful local check as network, browser or owner authority.
 - On Windows choose a local fixed NTFS folder. Avoid aliases, junctions and network locations. No WSL, administrator privileges or system policy changes are required.
 
 پیش از درخواست مجوز اجرا، روی همان پوشه وضعیت ذخیره‌سازی را بسنج. در صورت ناموفق بودن بررسی، مرحله و کد خطا را بگو و برای اجرای مسدودشده تأیید نگیر. سلامت مرورگر و اجازهٔ دسترسی جداگانه بررسی می‌شوند.
@@ -27,7 +33,7 @@ Stable release for Windows and Linux. Verify the exact installation in [INSTALL.
 
 Run `python -I -B sani.py sani-doctor --workspace ABSOLUTE_CASE` from this verified Skill. Follow [the browser and HTTP guide](references/browser.md). Use `http_plan=PLAN_READY` to offer the public plan for Bazaar and Myket independently of Playwright, Chrome or a managed browser. Obtain approval before collection. Only an observed response in this path establishes HTTP access. A different browser's diagnostic result does not decide source availability.
 
-اگر مرورگر آماده نیست، جست‌وجوی مجاز، دریافت صفحه‌های محصول و ثبت نظرهای نمایان را ادامه بده. گزارش موجود و صف باقی‌مانده را با `market-coverage` از همان پرونده بخوان. علت توقف را از رسید هر مرحله بگو. برای تعامل مرورگر، در صورت نیاز با اجازهٔ نصب، محیط تازه بساز و کنترل محلی را انجام بده. ادامهٔ نظرها فقط از صف داوری‌شده با تأیید طرح مربوط به آن انجام می‌شود.
+اگر مرورگر آماده نیست، جست‌وجوی مجاز، دریافت صفحه‌های محصول و ثبت نظرهای نمایان را ادامه بده. گزارش موجود و صف باقی‌مانده را با `market-coverage` از همان پرونده بخوان. علت توقف را از رسید هر مرحله بگو. برای تعامل مرورگر، در صورت نیاز با اجازهٔ نصب، محیط تازه بساز و کنترل محلی را انجام بده. ادامهٔ نظرها فقط از صف داوری‌شده با سهم مجاز در طرح اولیه یا مجوز مستقل خارج از آن انجام می‌شود.
 
 ## Preview first
 

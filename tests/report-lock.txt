@@ -1,0 +1,4 @@
+# CPython 3.13 x64 Windows and Linux test hosts. See https://pypi.org/project/PyMuPDF/1.26.6/
+PyMuPDF==1.26.6 \
+    --hash=sha256:7777d0b7124c2ebc94849536b6a1fb85d158df3b9d873935e63036559391534c \
+    --hash=sha256:ce02ca96ed0d1acfd00331a4d41a34c98584d034155b06fd4ec0f051718de7ba

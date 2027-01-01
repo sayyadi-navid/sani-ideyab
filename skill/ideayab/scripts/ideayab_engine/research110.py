@@ -72,6 +72,7 @@ def plan(cfg):
     # Reuse mature intake/coverage/query validation; its sampling policy is not
     # the new initial cohort denominator and does not authorize anything.
     legacy = {**cfg, 'schema_version': 2}
+    legacy.pop('delivery', None)
     legacy.pop('budget', None)
     legacy.pop('public_technical_target', None)
     require(isinstance(cfg.get('intake'),dict),'intake object required')
@@ -138,6 +139,9 @@ def plan(cfg):
         require(not p['budget']['stages'].get('review'), 'native review-only requests unavailable; fund profile or exploration with local record slots')
     if p.get('public_technical_target'):
         p['coverage_strategy']='Single technical subject. No discovery, related-product expansion or market inference.'
+    if 'delivery' in cfg:
+        from .delivery import contract
+        p['delivery'] = contract(cfg, p)
     p['approval_sha256'] = fingerprint(p)
     return p
 
@@ -182,7 +186,11 @@ def _authority(s):
         b = sb.validate_budget(batch['limits'])
         authorization = batch['approval']
         require(batch['index'] == i and isinstance(authorization, dict), 'batch sequence drift')
-        require(authorization.get('user_confirmed') is True, 'missing explicit batch authority')
+        if 'parent_sha256' in authorization:
+            from .delivery import check_child
+            check_child(p, a['batches'][:i], authorization)
+        else:
+            require(authorization.get('user_confirmed') is True, 'missing explicit batch authority')
         if i == 0:
             require(b == p['budget'] and authorization.get('plan_sha256') == p['approval_sha256'], 'initial batch inflation')
         else:
@@ -347,6 +355,9 @@ def pending(s):
 
 def _can(s, t, *, delay=0):
     if not s['research110']['batches'] or s.get('inflight'): return False
+    if 'delivery' in s['plan']:
+        from .delivery import window_open
+        if not window_open(s,delay):return False
     rem = sb.remaining(s); batch = s['research110']['batches'][-1]
     if campaign.config(batch) and not campaign.ready(s,t,rem,now()):
         return False
@@ -893,6 +904,9 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
         require(s['plan'].get('evidence_authority_version') == ea.VERSION, 'prior execution contract is archive-only; start a fresh separately approved plan')
         if confirmed:
             require(s['plan']==plan(cfg),'current approval contract required')
+            if 'delivery' in s['plan']:
+                from .delivery import check_workspace
+                check_workspace(s['plan'],root)
         if confirmed and approved_plan is not None:
             require(approved_plan == s['plan']['approval_sha256'], 'explicit exact initial plan approval required')
         if existing and not s.get('inflight') and user_choice is None and (s['status']!='running' or not confirmed):
@@ -926,7 +940,12 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
         if user_choice is not None:
             require(s['research110']['initial_approval'] is not None, 'no initial consent')
             require(confirmed or user_choice.get('choice') in ('draft', 'narrow'), 'public access confirmation required')
-            choose(s, user_choice)
+            if 'parent_sha256' in user_choice:
+                from .delivery import activate, DerivedCampaign
+                require(type(user_choice) is DerivedCampaign,'use the verified campaign builder')
+                activate(s, dict(user_choice), approved_plan)
+            else:
+                choose(s, user_choice)
         rr.ensure_observed(s)
         if s['inflight']:
             if s['inflight'].get('execution_kind') == 'host_reserved':
@@ -1019,7 +1038,8 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
                 # Fsync/render preparation consumes real time. Recheck after
                 # durable reservation, immediately before physical dispatch.
                 update_time(); after_reserve = sb.remaining(s)
-                if cancel_check() or after_reserve['records'] <= 0 or min(after_reserve['seconds'], after_reserve['wall_seconds']) < s['research18']['policy']['min_timeout'] or provider in s['blocked_providers'] + s['unavailable_providers']:
+                from .delivery import window_open
+                if cancel_check() or not window_open(s) or after_reserve['records'] <= 0 or min(after_reserve['seconds'], after_reserve['wall_seconds']) < s['research18']['policy']['min_timeout'] or provider in s['blocked_providers'] + s['unavailable_providers']:
                     ra.finish(s, rec, returned=True)
                     s['inflight'] = None
                     if previous_task_state is None: s['research18']['tasks'].pop(t['id'], None)
@@ -1033,6 +1053,9 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
                     break
                 _authority(s)
                 rec['timeout_seconds'] = min(15, after_reserve['seconds'], after_reserve['wall_seconds'])
+                if 'delivery' in s['plan']:
+                    deadline=campaign.instant(s['plan']['delivery']['expires_at'])
+                    rec['timeout_seconds']=min(rec['timeout_seconds'],(deadline-campaign.utc()).total_seconds())
                 at = clock()
                 try:
                     with execution.dispatch(s,rec,checkpoint,url,ctype,payload,store=store):
@@ -1181,6 +1204,9 @@ def report(s, root=None, *, store=None, checkpoint=None):
     result['competition_landscape'] = landscape([e for e in entries if _active(s, e)], c['rows'], s['plan']['critical_jobs'], s['plan']['scope'], host_observations=s['host_observations'], strict_listing_identity=True, authority=authority)
     from .decision_scope import _split as split
     result['decision_matrix'], result['research_audit'] = split(result)
+    result['wizard_revision'] = 2
+    if 'delivery' in s['plan']:
+        result['delivery_policy'] = s['plan']['delivery']
     if s['status'] != 'running': result['wizard'] = offer(s)
     result['wizard_text'] = decision_text(result)
     if s['plan'].get('page_contract'):
@@ -1207,7 +1233,7 @@ def report(s, root=None, *, store=None, checkpoint=None):
     return result
 
 
-def decision_text(r, locale='fa'):
+def decision_text(r, locale='fa', *, archival=False):
     c = r['coverage']; d = c['dual_coverage']; f = r['staged_forecast']; rem = r['unused_capacity']['remaining']; estimate = f['remaining_engine_seconds']
     timing = rr.project_time(r); observed = timing.get('observed_engine_seconds_lower_bound'); charged = timing.get('charged_engine_seconds'); reason = r.get('stop_reason')
     initial_pct = 'unknown' if d['initial_coverage_ratio'] is None else f'{100*d["initial_coverage_ratio"]:.1f}%'
@@ -1226,12 +1252,20 @@ def decision_text(r, locale='fa'):
                 'پیگیری '+str(ready)+' مورد نامطمئن با market-stage-plan --follow-up priority. هر پروفایل و هر صفحه نظر یک درخواست جدا دارد. طرح دقیق را در سانی بررسی و تأیید کنید. ') if ready else '')
     if 'native_page_analysis' in r:
         from .page_analysis import summary
-        why_empty=summary(r,locale)
+        why_empty=summary(r,locale,archival=archival)
         if ready:
             why_empty+=('One recheck includes the reviews embedded on the verified page. ' if locale=='en'
                         else 'هر بازبینی شامل متن نظرات همان صفحه است. ')
     if disposition.get('empty_reason')=='all_profile_claims_retracted_duplicate_descriptions':
         why_empty+=('All active evidence was withheld because descriptions repeated across packages. Raw observations remain in the private audit. ' if locale=='en' else 'توضیح تکراری میان بسته‌های متفاوت باعث کنار گذاشتن شواهد شد. مشاهدات خام در بایگانی خصوصی محفوظ است. ')
+    if not archival and ('delivery_policy' in r or r['status'] in ('draft_paused','host_required','stopped')):
+        if r['status']=='host_required':
+            label=('Host step within existing authority' if locale=='en' else 'نوبت اجرای مجاز میزبان است. این پیام درخواست بودجه نیست.')
+        elif r['status']=='stopped':
+            label=('Stopped. Preserve the receipt.' if locale=='en' else 'اجرا متوقف است. رسید و علت توقف را حفظ کن.')
+        else:
+            label=('Use the current evidence for delivery.' if locale=='en' else 'گزارش را با شواهد موجود تحویل بده. برای تحویل تأیید تازه نگیر.')
+        return why_empty+label+' '+str(reason)
     if locale == 'en':
         return (why_empty+f'Sani | {r["status"]}. Stop reason: {reason}. {c["unique_listings"]} store listings, {c["unique_package_candidates"]} package IDs, '
                 f'{c["canonical_verified_products"]} independently verified canonical products. Usable PDPs: {c["usable_profile_count"]}.\n'

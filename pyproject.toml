@@ -4,11 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ideayab-engine"
-version = "1.11.5"
+version = "1.11.6"
 description = "Local evidence-backed opportunity research engine"
 requires-python = ">=3.10"
 dependencies = []
 license-files = ["LICENSE", "NOTICE"]
+
+[project.optional-dependencies]
+report = ["PyMuPDF>=1.26.6,<1.28"]
 
 [project.urls]
 Repository = "https://github.com/sayyadi-navid/sani-ideyab"
@@ -29,4 +32,4 @@ target-version = "py310"
 line-length = 100
 
 [tool.setuptools.package-data]
-ideayab_engine = ["browser-lock.txt", "sani_assets/*.png", "sani_assets/*.gif", "sani_assets/*.webp", "sani_assets/*.json", "sani_assets/*.md"]
+ideayab_engine = ["browser-lock.txt", "fonts/*.ttf", "fonts/OFL.txt", "sani_assets/*.png", "sani_assets/*.gif", "sani_assets/*.webp", "sani_assets/*.json", "sani_assets/*.md"]

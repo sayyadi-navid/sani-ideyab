@@ -575,12 +575,13 @@ def project(base,approval,local=None):
                                                    strict_listing_identity=True,authority=ledger)
     r['decision_matrix'],r['research_audit']=_split(r)
     from .research110 import decision_text
-    r['wizard_text']=decision_text(r)
+    # The archived wording was part of the signed projection. Preserve it only for verification.
+    r['wizard_text']=decision_text(r,archival='wizard_revision' not in r)
     r['receipt_sha256']=digest(r)
     return r
 
 
-def summary(r,locale="fa"):
+def summary(r,locale="fa",*,archival=False):
     a=r[KEY]
     work=a['worklist']
     n=a['counts']
@@ -594,10 +595,11 @@ def summary(r,locale="fa"):
                 f"Unique listings {work['listing_count']}, full descriptions {work['by_status'].get('page_read',0)}, "
                 f"remaining PDP requests {work['remaining_pdp']}. Visible review pages {work['reviews']['pages_seen']}, public coverage partial. "
                 f"Estimated source time {sum(z['seconds'] for z in work['proposed_tranches'])} seconds. "
-                "New work requires confirmation.\n")
+                "No extra work is needed to deliver this snapshot.\n")
     return ('\n'+note+f"متن نظر روی صفحه {n['retained']} از {n['structural_rows']}، شمار نویسندگان مستقل نامعلوم. "
             f"شناسه یکتا {work['listing_count']}، صفحه با شرح کامل {work['by_status'].get('page_read',0)}، "
-            f"در صف {work['remaining_pdp']}، نیازمند تأیید مرحله. "
+            + (f"در صف {work['remaining_pdp']}، نیازمند تأیید مرحله. " if archival else
+               f"صفحهٔ باقی‌مانده در صف {work['remaining_pdp']}. برای تحویل گزارش دریافت تازه لازم نیست. ") +
             f"برآورد زمان منبع {sum(z['seconds'] for z in work['proposed_tranches'])} ثانیه. تعداد صفحه‌های حاوی بخش بررسی نظرها {work['reviews']['pages_seen']}، متن کامل {work['reviews']['full']}، پوشش عمومی ناقص.\n")
 
 

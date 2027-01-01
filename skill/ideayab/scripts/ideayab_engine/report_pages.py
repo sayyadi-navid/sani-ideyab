@@ -351,6 +351,9 @@ def assets(regular,bold,mascot):
         value=f.read_bytes()
         require(value.startswith(prefix),'asset type mismatch')
         return value
+    if not regular:
+        fonts=Path(__file__).parent/'fonts'
+        regular,bold=fonts/'Vazirmatn-Regular.ttf',fonts/'Vazirmatn-Bold.ttf'
     ttf=(b'\x00\x01\x00\x00', b'OTTO')
     return (read(regular,ttf,5000000) if regular else None,
             read(bold,ttf,5000000) if bold else None,
@@ -384,7 +387,7 @@ tr{background:white}th{background:#dfeeea;color:#10635e}td:first-child{font-weig
 nav{max-width:595.28pt;margin:8pt auto;padding:6pt 12pt}summary{cursor:pointer;color:#0c675e;font-weight:bold}nav a{display:block;padding:6px 8px;color:#173342}nav a:hover,nav a:focus-visible{background:white}@page{size:A4;margin:0}@media print{nav{display:none}body{background:white}section{margin:0;box-shadow:none;break-after:page}section:last-child{break-after:auto}*{print-color-adjust:exact}.scroll{overflow:visible}.blocks{gap:8pt}.note{padding-block:4pt}.front .blocks{gap:16pt}tr,.box,.note{break-inside:avoid}}
 """
     css+='nav.annex{background:white;overflow-wrap:anywhere;padding:18pt}nav.annex details{padding:5pt;margin:5pt 0;border-top:1px solid #d6e3df}nav.annex p{margin:5pt 0}nav.annex summary{font-weight:bold}@media print{.annex{display:none}}'
-    css+='.pet{background-image:url(data:image/png;base64,'+encode(files[2])+')}'
+    css+='.pet{object-fit:contain;print-color-adjust:exact}'
     def e(s):
         return escape(str(s)).replace('\n','<br>')
     def cell(t,x):
@@ -411,7 +414,7 @@ nav{max-width:595.28pt;margin:8pt auto;padding:6pt 12pt}summary{cursor:pointer;c
                 for t,x in a:out('<div>'+cell(t,x)+'</div>')
             if kind=='metrics':
                 for v,k in a[0]:out('<div><b>'+e(fa(v))+'</b><span>'+e(k)+'</span></div>')
-            if kind=='note':out('<div>'+cell('یادداشت سانی',a[0])+'</div><span class="pet" role="img" aria-label="سانی"></span>')
+            if kind=='note':out('<div>'+cell('یادداشت سانی',a[0])+'</div><img class="pet" alt="سانی" src="data:image/png;base64,'+encode(files[2])+'">')
             if kind=='table':
                 heads,rows,weights,heights,sz,cn=a
                 out(f'<div class="scroll"><table style="--size:{sz}pt"><colgroup>'+''.join(f'<col style="width:{100*w/sum(weights)}%">' for w in weights)+'</colgroup><thead>')

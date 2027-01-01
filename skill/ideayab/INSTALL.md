@@ -1,12 +1,23 @@
 # راه‌اندازی سانی روی Windows و Linux | Native setup
 
-**1.11.5 · 5MOTION** · نسخهٔ پایدار · Stable
+**1.11.6 · 6DELIVERY** · نسخهٔ پایدار · Stable
 
-[دریافت اسکیل | Download Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.5/sani-ideyab-v1.11.5-skill.zip) · [SHA-256](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.5/sani-ideyab-v1.11.5-SHA256SUMS.txt) · [All files](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.5)
+[دریافت اسکیل | Download Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.6/sani-ideyab-v1.11.6-skill.zip) · [SHA-256](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.6/sani-ideyab-v1.11.6-SHA256SUMS.txt) · [All files](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.6)
 
 Use `python -I -B sani.py sani-wizard --gallery --output NEW_FILE.html` in the verified Skill directory with a fresh absolute output path in your private folder. Open the saved file locally. [Chat media and motion preferences](references/presence.md).
 
 پس از به‌روزرسانی، یک گفت‌وگوی تازه باز کنید و اسکیل `ideayab` را انتخاب کنید. بنویسید «سانی سلام، ژست‌هایت را نشان بده». برای ساخت گالری مسیر تازهٔ خروجی را در پوشهٔ شخصی انتخاب کنید.
+
+## محیط گزارش | Report environment
+
+برای [گزارش فارسی](references/delivery.md) از یک محیط مجازی جداگانه و مفسر همان محیط استفاده کنید. اگر برای مرورگر محیط جدا ساخته‌اید، ابزار گزارش را در همان محیط نصب کنید. فایل فونت و تصویر به همراه اسکیل عرضه می‌شود.
+
+Use a dedicated venv for reports. With that environment active, install the optional renderer before using the end-to-end commands, then use the same interpreter for the verified launcher.
+
+```text
+python -m pip install --only-binary=:all: PyMuPDF==1.26.6
+python -I -B sani.py sani-plan --help
+```
 
 ## راه‌اندازی در Codex Desktop
 
@@ -21,7 +32,7 @@ $case = Join-Path $PWD 'sani-private\case-01'
 python -I -S -B .\.agents\skills\ideayab\check_native.py --workspace "$case"
 ```
 
-این فرمان فایل‌های مهارت، هویت موتور، نوشتن، قفل، جابه‌جایی، بازخوانی و ساخت یک طرح مصنوعی را بررسی می‌کند. مسیر پرونده می‌تواند تازه ساخته شود. برای ویندوز، انتظار `READY`، `5MOTION`، `windows-ntfs`، `SUPPORTED`، `network_calls=0` و `grants_authority=false` داشته باشید. مسیر باید محلی، خصوصی، قابل نوشتن و روی NTFS ثابت باشد. در صورت خطا، کد سیستم و نام مرحله را بررسی کنید. از مسیر شبکه‌ای، لینک، junction یا تغییر سیاست‌های امنیتی برای عبور از خطا استفاده نکنید.
+این فرمان فایل‌های مهارت، هویت موتور، نوشتن، قفل، جابه‌جایی، بازخوانی و ساخت یک طرح مصنوعی را بررسی می‌کند. مسیر پرونده می‌تواند تازه ساخته شود. برای ویندوز، انتظار `READY`، `6DELIVERY`، `windows-ntfs`، `SUPPORTED`، `network_calls=0` و `grants_authority=false` داشته باشید. مسیر باید محلی، خصوصی، قابل نوشتن و روی NTFS ثابت باشد. در صورت خطا، کد سیستم و نام مرحله را بررسی کنید. از مسیر شبکه‌ای، لینک، junction یا تغییر سیاست‌های امنیتی برای عبور از خطا استفاده نکنید.
 
 ۴. نمونهٔ درخواست در گفت‌وگوی تازه با مهارت انتخاب‌شده
 
@@ -53,11 +64,11 @@ Run `sani-doctor` after verifying the Skill. Use the [browser guide](references/
 
 ## Optional CLI | نصب اختیاری خط فرمان
 
-Use a fresh virtual environment and the matching file `ideayab_engine-1.11.5-py3-none-any.whl`. This build's wheel SHA-256 is `a7a6208b3ebfeb24e503bb665dd155e2505a9c8d922db81fb8f2ef6c52f9e070`. Verify the digest independently before installing. From the directory holding that wheel on Windows, run the following commands.
+Use a fresh virtual environment and the matching file `ideayab_engine-1.11.6-py3-none-any.whl`. This build's wheel SHA-256 is `65a54c5d7b44bdaaade164a26343928541ce7dbf9da04e4d9cf6ddcb07b63b80`. Verify the digest independently before installing. From the directory holding that wheel on Windows, run the following commands.
 
 ```powershell
 python -m venv .venv-sani
-.\.venv-sani\Scripts\python.exe -m pip install --no-deps --no-index .\ideayab_engine-1.11.5-py3-none-any.whl
+.\.venv-sani\Scripts\python.exe -m pip install --no-deps --no-index .\ideayab_engine-1.11.6-py3-none-any.whl
 .\.venv-sani\Scripts\ideayab.exe --build-info
 .\.venv-sani\Scripts\ideayab.exe host-capabilities --workspace "$case"
 ```

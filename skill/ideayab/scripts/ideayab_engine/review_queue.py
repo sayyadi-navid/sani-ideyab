@@ -111,7 +111,11 @@ def _proof(s, model, receipt, pin):
     from .report_quality import report_hash
     from .decision import section_hashes
     from .product_report import VERSION
-    require(model['schema_version']==VERSION and model['outcome']=='advisory_only'
+    from . import delivery_analysis as da
+    if model['schema_version']==da.VERSION:
+        require(receipt.get('delivery_policy') and model==da.build(receipt,model['proposal']),
+                'delivery model drift')
+    require(model['schema_version'] in (VERSION,da.VERSION) and model['outcome']=='advisory_only'
             and model['external_calls_authorized'] is False and model['scheduler_authorized'] is False
             and model['bindings']==section_hashes(model['sections'])
             and model['sections']['review']['mode']=='all_listings_contextual'

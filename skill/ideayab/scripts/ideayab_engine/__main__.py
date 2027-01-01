@@ -96,6 +96,11 @@ def safe_error(exc):
 
     # Only fixed messages may cross the private input boundary.
     if type(exc) is ValueError and str(exc) in {
+          'optional PDF requires PyMuPDF','provide both private weights or neither',
+          'report style changed','restore the approved font pair to deliver','report altered',
+          'delivery targets a different workspace','require unexpired exact delivery approval',
+          'no verified and available targets','receipt changed before delivery',
+          'review reserve already consumed or outside parent','invalid review reserve',
           'no verified case','inspect outstanding attempt first',
           'choose a trusted browser for offline verification',
           'browser unavailable','browser launch unavailable for this host policy',
@@ -149,6 +154,8 @@ def main(argv=None):
     spend=sub.add_parser('market-handoff-spend',help='Consume one claimed slot before bounded host dispatch')
     spend.add_argument('--workspace',required=True)
     spend.add_argument('--grant',required=True)
+    from . import delivery
+    delivery.commands(sub)
     wf=sub.add_parser('sani-workflow',help='Private intake only')
     wf.add_argument('input')
     hd=sub.add_parser('handoff-diagnostic',help='W3C one-shot observation only')
@@ -431,6 +438,10 @@ def main(argv=None):
         for field in ('output','output_dir','decision_dir','markdown','choice_output'):
             if getattr(args,field,None):
                 sio.checked(getattr(args,field))
+        if args.cmd in delivery.COMMANDS:
+            result = delivery.execute(args, load)
+            write_output(result)
+            return 0
         if args.cmd=='product-review':
             from .product_review import build
             write_output(build(args.directory,args.expect_manifest),args.output)

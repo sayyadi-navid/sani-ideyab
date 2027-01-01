@@ -43,6 +43,8 @@ def signal(report):
     if (report.get('blocked_providers') or report.get('unavailable_providers')
             or report.get('stop_reason') in ('unknown_send_quarantined', 'interrupted_unknown')):
         return 'blocked'
+    if status == 'awaiting_user' and report.get('delivery_policy'):
+        return 'blocked' if coverage.get('gate_status') == 'BLOCKED' else 'idle'
     if status == 'draft_paused':
         return 'idle'
     if status in ('awaiting_user', 'narrowed_paused', 'stopped'):

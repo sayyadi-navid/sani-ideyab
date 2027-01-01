@@ -193,7 +193,21 @@ def audit_receipt(report):
             and counts['stages']==report['stage_attempts'] and counts['per_provider']==report['provider_attempts']
             and retry_authority.ledger(state)==report['retry_authority'], 'unreconciled attempts or quota ledger')
     batches=audit['authority']['batches']
-    require([b['approval'] for b in batches[1:]]==[c for c in report['choices'] if c.get('choice')=='continue'],
+    # A delegated tranche has a verifiable parent and its own journal event.
+    # It must never be represented as another human choice.
+    explicit=[]
+    delegated=[]
+    for batch in batches[1:]:
+        approval=batch['approval']
+        if 'parent_sha256' not in approval:
+            explicit.append(approval)
+        else:
+            delegated.append(dict(event='within_delivery_authority',parent_sha256=approval['parent_sha256'],
+                        queue_sha256=approval['plan']['selection']['queue_sha256'],
+                        plan_sha256=approval['plan_sha256']))
+    require(delegated==[e for e in report['events'] if e.get('event')=='within_delivery_authority'],
+            'missing or conflicting delegated authority')
+    require(explicit==[c for c in report['choices'] if c.get('choice')=='continue'],
             'missing or conflicting continuation')
     for rec in rows:
         grant=rec['budget_authority']
@@ -349,6 +363,9 @@ def dispatch(s, rec, checkpoint, url, content, payload, *, store):
         from .verified_head import durable_reservation
         require(s['plan']['scope']['dataset']=='real' and durable_reservation(store,saved,checkpoint),
                 'no synthetic or inconsistent native reservation')
+    if 'delivery' in s['plan']:
+        from .delivery import window_open
+        require(window_open(s),'expired delivery cannot dispatch')
     active=_Dispatch(typed,fingerprint([url,content,payload]),rec['timeout_seconds'],rec['execution_kind'])
     from .resource_meter import ceiling
     active.body_limit=ceiling(rec)

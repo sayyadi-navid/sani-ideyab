@@ -5,6 +5,36 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import os
+import shutil
+import venv
+
+
+def check_delivery(d, wheelhouse):
+    """Install both entry points in isolation and exercise the whole synthetic journey."""
+    root=Path(__file__).resolve().parents[1]
+    env=d/'delivery'
+    venv.EnvBuilder(with_pip=True).create(env)
+    binary=env/('Scripts/python.exe' if os.name=='nt' else 'bin/python')
+    pip=[binary,'-I','-m','pip','install','--disable-pip-version-check','--no-deps']
+    if wheelhouse:
+        pip+=['--no-index','--find-links',str(Path(wheelhouse).resolve())]
+    subprocess.run([*pip,'--only-binary=:all:','--require-hashes','-r',root/'tests/report-lock.txt'],
+                   check=True,cwd=d,timeout=240)
+    if wheelhouse:
+        package,=Path(wheelhouse).resolve().glob('ideayab_engine-1.11.6-*.whl')
+    else:
+        package=d/'source'
+        shutil.copytree(root/'skill',package/'skill',ignore=shutil.ignore_patterns(
+            '__pycache__','*.egg-info','*.pyc','build'))
+        for name in ('pyproject.toml','LICENSE','NOTICE'):
+            shutil.copyfile(root/name,package/name)
+    subprocess.run([*pip,package],check=True,cwd=d,timeout=240)
+    child=dict(os.environ,PATH=str(binary.parent)+os.pathsep+os.environ.get('PATH',''),
+               PYTHONUTF8='1',PIP_NO_INDEX='1')
+    child.pop('PYTHONPATH',None)
+    subprocess.run([binary,'-B',root/'tests/delivery.py'],check=True,cwd=d,env=child,timeout=600)
+
 
 def main():
     parser = argparse.ArgumentParser(allow_abbrev=False)
@@ -15,6 +45,7 @@ def main():
     launcher=Path(__file__).resolve().parents[1]/'skill'/'ideayab'/'sani.py'
     with tempfile.TemporaryDirectory() as temp:
         d=Path(temp).resolve()
+        check_delivery(d,args.wheelhouse)
         new=d/'Sani browser'
         def run(py,*argv):
             r=subprocess.run([py,'-I','-B',launcher,*argv],cwd=d,capture_output=True,timeout=420)

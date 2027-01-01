@@ -4,3 +4,4 @@
 *.webp -text
 *.zip -text
 *.whl -text
+*.ttf -text

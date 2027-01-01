@@ -1,4 +1,4 @@
-# Sani | IdeYab · Chat guide · 1.11.5
+# Sani | IdeYab · Chat guide · 1.11.6
 
 Stable release • نسخهٔ پایدار · [حضور سانی در پیام‌ها | Display Sani in chat](skill/ideayab/references/presence.md)
 

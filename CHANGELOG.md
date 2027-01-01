@@ -1,5 +1,10 @@
 # Changelog · تغییرات
 
+## v1.11.6 · Stable
+
+- با یک تأیید برای طرح پژوهش، جمع‌آوری، تحلیل و تحویل گزارش فارسی را پیش ببرید. قالب پروندهٔ محصول اکنون فونت وزیرمتن و تصویر سانی را همراه دارد.
+- Bind collection and optional store review reserves to one scoped decision. Verify the PDF environment before starting and render the latest evidence as illustrated PDF and HTML.
+
 ## v1.11.5 · Stable
 
 - هشت حرکت سانی را در گفت‌وگو و گالری آفلاین ببینید. ژست‌ها با وضعیت کار هماهنگ می‌شوند و امکان انتخاب تصویر ثابت یا فقط متن وجود دارد.
