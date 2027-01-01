@@ -276,7 +276,7 @@ class Local(unittest.TestCase):
         calls=[]
         def supply(r):
             calls.append(r.request.url)
-            r.fulfill(status=200,content_type='text/html',body='<main>fixture</main>')
+            r.fulfill(status=200,content_type='text/html',body='<main>fixture</main><iframe src="https://example.invalid/embed"></iframe>')
         ctx.route('**/*',supply)
         responses=[]
         ctx.on('response',lambda r:responses.append(r.url))
@@ -284,6 +284,8 @@ class Local(unittest.TestCase):
         self.assertIsNotNone(guard)
         self.assertEqual(tab.goto(url,timeout=4500).status,200)
         self.assertEqual(tab.locator('main').inner_text(),'fixture')
+        self.assertIsNone(self.x.restricted)
+        self.assertEqual(calls,[url])
         with self.assertRaises(Exception):tab.goto(url+'/different',timeout=4500)
         self.assertEqual(self.x.restricted,'unapproved_navigation')
         # Chromium may retain the previous DOM or show its own error page.

@@ -131,7 +131,72 @@ def _paths(root, parent, store):
     return tuple(root/('tls-'+key+'-'+s+'.json') for s in ('reserved','receipt'))
 
 
-def issue(root, parent, queue, store, ids, kind):
+RENEWAL = 'sealed-control-amendment/1'
+
+
+def amendment_paths(root,parent,store):
+    return _paths(root,fp([RENEWAL,parent]),store)
+
+
+def amendment(parent, queue, store, ids, previous):
+    """A separately approved non-store check, paid for from the same reserve.
+    Only a completed, verified response with a local navigation guard failure
+    is eligible. Never replay an unknown send, blocked response or store call.
+    """
+    from .system_browser import summary_valid
+    d=parent['delivery']
+    route=d['routes']
+    t=previous['ticket']
+    m=previous['measurement']
+    wire=m['system_https']
+    doc=wire['document']
+    at=rc.instant(t['issued'])
+    end=rc.instant(t['deadline'])
+    require(route['mode']=='system' and store=='bazaar' and ids
+            and 'amendment' not in t and t['schema']==VERSION
+            and t['control']==CONTROL and t['provider']=='local' and t['host'] is None
+            and t['parent']==parent['approval_sha256'] and t['queue']==queue
+            and t['store']==store and t['scope']==ids and previous['host_sha256']==route['browser_sha256']
+            and rc.instant(d['issued_at'])<=at<=rc.instant(previous['checked'])<end<rc.instant(d['expires_at'])
+            and end-at==timedelta(seconds=CONTROL['wall_seconds'])
+            and m['status']=='HOLD' and m['reason']==wire['error']=='unapproved_navigation'
+            and m['store_health']=='UNKNOWN' and m['store_requests']==0 and m['replay'] is False
+            and m['requests']==1 and 0<=m['elapsed_ms']<=CONTROL['seconds']*1000
+            and summary_valid(wire,'check') and wire['calls']==1
+            and wire['denied'] is None and wire['tls_verify_code'] is None
+            and 0<wire['body_bytes']<=CONTROL['bytes'] and m['response_bytes']==wire['body_bytes']
+            and doc and doc['origin_sha256']==fp(CONTROL['url']) and doc['protocol'] in PROTOCOLS
+            and re.fullmatch('[a-f0-9]{64}',doc['document_sha256']),
+            'no eligible completed local control')
+    left=available(d['reviews'][store],store,route)
+    return dict(schema=RENEWAL, parent=t['parent'], previous_sha256=fp(previous),
+                scope=ids,queue=queue,store=store,expires_at=d['expires_at'],
+                host_sha256=route['browser_sha256'],control=CONTROL,wire_limits=route['wire_limits'],
+                remaining=available(left,store,route),automatic_retry=False)
+
+
+def amendment_for(root,parent,queue,store,ids):
+    a,b=_paths(root,parent['approval_sha256'],store)
+    prior=json.loads(io.read_bytes(b,65536))
+    require(json.loads(io.read_bytes(a,65536))==prior['ticket']
+            and not any(p.exists() for p in amendment_paths(root,parent['approval_sha256'],store)),
+            'absent or exhausted control amendment')
+    plan=amendment(parent,queue,store,ids,prior)
+    return dict(plan=plan,approval_sha256=fp(plan),previous=prior)
+
+
+def verify_amendment(proof,parent,queue,store,ids):
+    obj=proof.get('ticket',{}).get('amendment') if proof else None
+    if obj is None:
+        return None
+    plan=amendment(parent,queue,store,ids,obj['previous'])
+    require(obj['approval_sha256']==fp(plan) and obj['plan']==plan and
+            rc.instant(obj['previous']['checked'])<=rc.instant(proof['ticket']['issued']),
+            'control amendment drift')
+    return plan['remaining']
+
+
+def issue(root, parent, queue, store, ids, kind, renewal=None):
     d = parent['delivery']
     route = d['routes']
     select(route, kind=='handoff')
@@ -143,7 +208,13 @@ def issue(root, parent, queue, store, ids, kind):
                   provider=kind, host=route['host'] if kind=='handoff' else None,
                   scope=ids, nonce=secrets.token_hex(16), issued=start.isoformat(),
                   deadline=deadline.isoformat(), control=CONTROL)
-    path,_ = _paths(root,ticket['parent'],store)
+    if renewal is not None:
+        obj=amendment_for(root,parent,queue,store,ids)
+        require(kind=='local' and renewal==obj['approval_sha256'],'explicit new control authorization required')
+        ticket['amendment']=obj
+        path,_=amendment_paths(root,ticket['parent'],store)
+    else:
+        path,_=_paths(root,ticket['parent'],store)
     # Exclusive durable creation precedes any I/O. A lost result cannot be reissued.
     require(not path.exists(),'route control already reserved; use the existing receipt or pause')
     io.publish(path, canonical_json(ticket).encode())
@@ -170,7 +241,7 @@ def one_document(ctx, page, until, issued, rejected):
             issued.append(True)
             gate.send('Fetch.continueRequest',key)
         else:
-            if navigation:
+            if navigation and (event.get('frameId') in (None,frame) or event.get('redirectedRequestId')):
                 rejected.append(True)
             gate.send('Fetch.failRequest',dict(key,errorReason='BlockedByClient'))
 
@@ -228,7 +299,8 @@ def tls_check(host, timeout=15):
 
 
 def finish(root, ticket, measurement, identity, probe_sha256=None):
-    path,dest = _paths(root,ticket['parent'],ticket['store'])
+    paths=amendment_paths if 'amendment' in ticket else _paths
+    path,dest=paths(root,ticket['parent'],ticket['store'])
     require(json.loads(io.read_bytes(path,65536))==ticket,'invalid route reservation')
     now = rc.utc()
     if not rc.instant(ticket['issued'])<=now<rc.instant(ticket['deadline']):
@@ -254,6 +326,7 @@ def validate_proof(proof, parent, queue, store, ids, kind, fresh=False):
         if fresh:
             require(0<=(rc.utc()-when).total_seconds()<=120,'expired offline browser check')
         return
+    verify_amendment(proof,parent,queue,store,ids)
     t=proof['ticket']
     m=proof['measurement']
     route=d['routes']
@@ -287,7 +360,7 @@ def validate_proof(proof, parent, queue, store, ids, kind, fresh=False):
         require(0 <= (rc.utc()-when).total_seconds() <= 120,'expired route health')
 
 
-def local_proof(host, root, parent, queue, store, ids, probe):
+def local_proof(host, root, parent, queue, store, ids, probe, renewal=None):
     info=transit.host_info(host.browser,host.identity)
     if origin(parent['delivery']['routes'],store):
         # This is only a binding. Dispatch and the one-use reservation belong to
@@ -300,7 +373,7 @@ def local_proof(host, root, parent, queue, store, ids, probe):
                     measurement=dict(status='PENDING',requests=0,store_health='UNKNOWN'))
     pin=parent['delivery']['routes'].get('browser_sha256')
     require(not pin or fp(info)==pin,'browser or network binding changed')
-    t=issue(root,parent,queue,store,ids,'local')
+    t=issue(root,parent,queue,store,ids,'local',renewal)
     return finish(root,t,tls_check(host),fp(info),probe['probe_sha256'])
 
 
@@ -352,6 +425,15 @@ def report_status(root, receipt):
     out={}
     for store in stores:
         a,b=_paths(root,parent,store)
+        extra,successor=amendment_paths(root,parent,store)
+        spent=int(a.exists())+int(extra.exists())
+        original=None
+        if extra.exists():
+            try:
+                original=json.loads(io.read_bytes(b,65536))
+            except (OSError,ValueError):
+                original=None
+            a,b=extra,successor
         probe='not_run'
         measured=None
         timed=None
@@ -360,13 +442,16 @@ def report_status(root, receipt):
             if b.exists():
                 try:
                     record=json.loads(io.read_bytes(b,65536))
+                    if extra.exists():
+                        require(original and record['ticket']['amendment']['previous']==original,
+                                'changed control lineage')
                     if record['ticket']==json.loads(io.read_bytes(a,65536)):
                         x=record['measurement']
                         if (type(x.get('requests')) is int and x['requests'] in (0,1)
                                 and x.get('store_requests')==0):
-                            measured=x['requests']
+                            measured=x['requests']+(original['measurement']['requests'] if original else 0)
                         if type(x.get('elapsed_ms')) is int and x['elapsed_ms']>=0:
-                            timed=x['elapsed_ms']
+                            timed=x['elapsed_ms']+(original['measurement']['elapsed_ms'] if original else 0)
                         if x['reason']=='verified_https_document' and x['status']=='PASS':
                             t=record['ticket']
                             validate_proof(record,dict(delivery=receipt['delivery_policy'],approval_sha256=parent),
@@ -407,7 +492,7 @@ def report_status(root, receipt):
             failed=sum(r['status']!='ok' for r in steps),
             opens=sum(r['task']['page_action']=='open' for r in steps),
             expands=sum(r['task']['page_action']=='expand' and r['status']=='ok' for r in steps),requests=len(steps),unresolved=unknown,
-            control_reserved=int(a.exists()),control_requests=measured,control_elapsed_ms=timed,
+            control_reserved=spent,control_requests=measured,control_elapsed_ms=timed,
             successful_continuations=sum(r['task']['page_action']=='more' and r['status']=='ok' for r in steps),
             explicit_ends=len(ended),profiles=len(roots),excluded=held,
             missing=sum(r['public_window']['state']=='section_missing' for r in roots),

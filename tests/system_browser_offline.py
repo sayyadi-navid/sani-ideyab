@@ -46,6 +46,64 @@ class BoundHTTP(unittest.TestCase):
         self.assertEqual(policy['wire_limits']['check'],1)
         self.assertFalse(policy['retry'])
 
+    def test_changed_top_level_navigation_is_fatal(self):
+        self.req.url+='?different'
+        with patch.object(self.v,'read',side_effect=AssertionError) as send:
+            self.v.handle(self.r)
+            send.assert_not_called()
+        self.assertEqual(self.v.error,'unapproved_navigation')
+        self.r.abort.assert_called_once()
+
+    def test_one_explicit_control_amendment(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from datetime import timedelta
+        from copy import deepcopy
+        from ideayab_engine import review_campaign as rc
+        now=rc.utc()
+        sig='a'*64
+        cfg=dict(approval_sha256='0'*64,delivery=dict(issued_at=(now-timedelta(minutes=1)).isoformat(),
+            expires_at=(now+timedelta(minutes=30)).isoformat(),
+            reviews={'bazaar':dict(requests=7,records=1200,seconds=360,wall_seconds=720,bytes=9_000_000)},
+            routes=rr.policy('system',None,1,binding=sig)))
+        q='1'*64
+        ids=['bazaar:org.example.app']
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            make=lambda k:rr.issue(root,cfg,q,'bazaar',ids,'local',k)
+            first=make(None)
+            doc=dict(protocol='TLS 1.3',origin_sha256=fp(rr.CONTROL['url']),document_sha256='4'*64)
+            wire=dict(version=sb.VERSION,calls=1,maximum=1,body_bytes=32,error='unapproved_navigation',
+                      denied=None,tls_verify_code=None,document=doc)
+            obs=dict(system_https=wire,requests=1,elapsed_ms=500,store_requests=0,replay=False,
+                     response_bytes=32,status='HOLD',reason='unapproved_navigation',store_health='UNKNOWN')
+            prev=rr.finish(root,first,obs,sig,'3'*64)
+            offer=rr.amendment_for(root,cfg,q,'bazaar',ids)
+            self.assertEqual(offer['plan']['remaining']['requests'],5)
+            self.assertEqual(offer['plan']['remaining']['bytes'],9_000_000-2*262144)
+            for bad in ({'reason':'unknown'}, {'store_requests':1}, {'status':'PASS'},
+                        {'system_https':dict(wire,denied=429)}, {'system_https':dict(wire,document=None)}):
+                changed=dict(prev,measurement=dict(obs,**bad))
+                self.assertRaises(ValueError,rr.amendment,cfg,q,'bazaar',ids,changed)
+            self.assertRaises(ValueError,rr.amendment_for,root,cfg,q,'bazaar',['bazaar:org.example.other'])
+            self.assertRaises(ValueError,make,None)
+            self.assertRaises(ValueError,make,'f'*64)
+            second=make(offer['approval_sha256'])
+            self.assertRaises(ValueError,make,offer['approval_sha256'])
+            valid=dict(obs,system_https=dict(wire,error=None),reason='verified_https_document',
+                       status='PASS',http=200,protocol=doc['protocol'])
+            done=rr.finish(root,second,valid,sig,'4'*64)
+            rr.validate_proof(done,cfg,q,'bazaar',ids,'local',fresh=True)
+            forged=deepcopy(done)
+            forged['ticket']['amendment']['plan']['remaining']['requests']+=1
+            self.assertRaises(ValueError,rr.validate_proof,forged,cfg,q,'bazaar',ids,'local')
+            self.assertRaises(ValueError,rr.validate_proof,done,cfg,'4'*64,'bazaar',ids,'local')
+            self.assertRaises(ValueError,make,offer['approval_sha256'])
+            rec=dict(delivery_policy=cfg['delivery'],receipts=[dict(status='ok',
+                     task=dict(provider='bazaar',stage='profile'),budget_authority=cfg)])
+            state=rr.report_status(root,rec)['bazaar']
+            self.assertEqual((state['tls'],state['control_reserved'],state['control_requests']),('pass',2,2))
+
     def test_cert_failure_is_not_a_new_grant(self):
         with patch.object(self.v,'read',side_effect=ssl.SSLCertVerificationError('certificate details redacted')) as f:
             self.v.handle(self.r)
@@ -132,7 +190,7 @@ def rendered_flow(test):
     def fake(v,req):
         report.append((v.op,req.resource_type))
         body,content={
-          rr.CONTROL['url']:('<title>Accordion Example</title>','text/html'),
+          rr.CONTROL['url']:('<title>Accordion Example</title><iframe src="https://example.invalid/child"></iframe>','text/html'),
           url:(initial,'text/html'),
           'https://cafebazaar.ir/fixture.js':(js,'text/javascript'),
           'https://cafebazaar.ir/synthetic-text':('One new synthetic observation','text/plain')}[req.url]
@@ -149,6 +207,7 @@ def rendered_flow(test):
         result=rr.tls_check(test.x)
         test.assertEqual(result['status'],'PASS',result)
         sb.check_proof(result,rr.CONTROL)
+        test.assertEqual(result['system_https']['skipped'].get('subframe'),1)
         test.t.update(target_url=url,session=None,page_action='open',prior_frame_sha256=None)
         sid=test.x.create(test.t)
         test.addCleanup(test.x.retire,sid)

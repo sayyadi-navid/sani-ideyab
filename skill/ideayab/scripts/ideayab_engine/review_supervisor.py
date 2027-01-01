@@ -241,7 +241,8 @@ class Supervisor:
                 used=True
                 gate.send('Fetch.continueRequest',k)
             else:
-                self.restricted='unapproved_navigation'
+                if event.get('frameId') in (None,frame_id) or event.get('redirectedRequestId'):
+                    self.restricted='unapproved_navigation'
                 gate.send('Fetch.failRequest',dict(k,errorReason='BlockedByClient'))
         gate.on('Fetch.requestPaused',on_document)
         gate.send('Fetch.enable',{'patterns':[{'urlPattern':'*','resourceType':'Document',
@@ -275,6 +276,9 @@ class Supervisor:
                 self.fence(ctx,tab,t['target_url'])
             def route(r):
                 req=r.request
+                if (req.is_navigation_request() and req.frame!=tab.main_frame
+                        and req.frame.page==tab and req.frame.parent_frame is not None):
+                    return r.abort()
                 if req.is_navigation_request() and (req.url!=t['target_url'] or
                         req.redirected_from is not None or req.frame!=tab.main_frame):
                     self.restricted='unapproved_navigation'

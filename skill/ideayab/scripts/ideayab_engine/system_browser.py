@@ -208,7 +208,16 @@ class VerifiedWindow:
         try:
             self.remaining()
             if not public_resource(req,self.tab,self.url,self.op):
+                # An embedded frame is never loaded or used as evidence. Only an
+                # attempted top-level navigation, popup, redirect or ambiguous
+                # main-frame request invalidates the approved document itself.
                 if req.is_navigation_request():
+                    frame=req.frame
+                    if (frame != self.tab.main_frame and frame.page == self.tab
+                            and frame.parent_frame is not None):
+                        self.filtered+=1
+                        self.skipped['subframe']=self.skipped.get('subframe',0)+1
+                        return route.abort()
                     self.error='unapproved_navigation'
                 self.filtered+=1
                 code=('method' if req.method!='GET' else req.resource_type
@@ -263,6 +272,8 @@ def control(host,timeout):
                          lambda:True,host.browser._sani_verified)
         attach(ctx,page,{page:v})
         d=page.goto(CONTROL['url'],wait_until='domcontentloaded',timeout=int(1000*v.remaining()))
+        if d:
+            attest(d,page,v)
         require(d and d.url==page.url==CONTROL['url'] and d.status==200 and v.main
                 and v.count==1 and not v.error and not v.block and 0<v.size<=CONTROL['bytes']
                 and 'Accordion Example' in page.title() and len(ctx.pages)==1,'control failed')
@@ -271,7 +282,10 @@ def control(host,timeout):
         if v and v.block:result.update(reason='restricted',http=v.block)
         elif v and v.error:result.update(reason=v.error)
     finally:
-        if v:result.update(system_https=v.seal(),response_bytes=v.size)
+        if v:
+            result.update(system_https=v.seal(),response_bytes=v.size)
+            if v.error or v.block:
+                result.update(status='HOLD',reason='restricted' if v.block else v.error)
         ctx.close()
     elapsed=time.monotonic()-begin
     if elapsed>timeout:result.update(status='HOLD',reason='timeout')

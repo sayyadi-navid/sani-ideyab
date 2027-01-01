@@ -39,6 +39,7 @@ def commands(sub):
             p.add_argument('--fixtures')
             p.add_argument('--review-model')
             p.add_argument('--expect-model')
+            p.add_argument('--approve-control-renewal',help='New exact amendment digest for a completed local preflight failure')
             p.add_argument('--store',choices=('bazaar','myket'))
             p.add_argument('--browser',default='auto')
             action=p.add_mutually_exclusive_group()
@@ -172,6 +173,10 @@ def check_child(parent, prior, choice):
             'review reserve already consumed or outside parent')
     allotment=(spec if parent['scope']['dataset']=='synthetic' and not choice.get('route_proof')
                else routes.available(spec,store,policy['routes']))
+    revised=routes.verify_amendment(choice.get('route_proof'),parent,sel['queue_sha256'],store,
+            [t['listing_id'] for t in grant['public_review_scope']['targets']])
+    if revised is not None:
+        allotment=revised
     require(sel['stages']==['reviews'] and sel['review_set'] and sel['queue_sha256']
             and not set(sel)&{'route_health','action_limits'}
             and grant['delta']==limits(store,allotment)
@@ -261,6 +266,9 @@ def derive(state,queue,store,probe,approval,*,proof=None,managed=None):
         spec=routes.available(spec,store,parent['routes'])
     ids=[t['listing_id'] for t in routes.tasks_for(state,queue,store)]
     require(ids,'no verified and available targets')
+    revised=routes.verify_amendment(proof,state['plan'],queue['queue_sha256'],store,ids)
+    if revised is not None:
+        spec=revised
     rule=rc.defaults(store)
     rule.update(expires_at=parent['expires_at'],elapsed_seconds=spec['wall_seconds'])
     if managed:
@@ -307,6 +315,23 @@ def review(args,root,cfg,load):
               excluded=routes.excluded(state,queue,store),
               costs=routes.estimate(policy['reviews'][store],store,tasks,state['receipts'],route=routing),
               owner_choices=0,approval_sha256=args.approve_plan,automatic_replay=False)
+    renewal=getattr(args,'approve_control_renewal',None)
+    if renewal is not None:
+        require(ids and routing['mode']=='system' and not args.review_preview and not args.start_handoff
+                and not args.host_proof and not args.host_capabilities and
+                routes.amendment_for(root,parent,q,store,ids)['approval_sha256']==renewal,
+                'explicit control amendment approval required')
+    if args.review_preview and ids and routing['mode']=='system' and routes._paths(root,args.approve_plan,store)[0].exists():
+        meta['control_spent']=True
+        try:
+            amendment=routes.amendment_for(root,parent,q,store,ids)
+        except (ValueError,KeyError,TypeError,OSError):
+            meta['amendment_available']=False
+        else:
+            meta.update(amendment_available=True,amendment=amendment['plan'],
+                        amendment_sha256=amendment['approval_sha256'])
+            adjusted=routes.available(policy['reviews'][store],store,routing)
+            meta['costs']=routes.estimate(adjusted,store,tasks,state['receipts'],route=routing)
     if args.review_preview or not ids:
         return dict(meta,review_status='preview' if ids else 'no_eligible_control',
                     network_calls=0,grants_authority=False,terminal=False)
@@ -338,7 +363,7 @@ def review(args,root,cfg,load):
             from .system_browser import binding
             require(binding(host,routing['mode'])==routing['browser_sha256'],'browser or host trust changed')
         probe=host.probe(slots,q)
-        proof=routes.local_proof(host,root,parent,q,store,ids,probe)
+        proof=routes.local_proof(host,root,parent,q,store,ids,probe,renewal)
         if not routes.origin(routing,store) and proof['measurement']['status']!='PASS':
             return dict(meta,review_status='route_hold',market_dispatch=False,
                         tls=proof['measurement'],terminal=False,latest_report_unchanged=True)
@@ -365,6 +390,8 @@ def execute(args,load):
     require(args.approve_plan==parent['approval_sha256'] and args.public_access_confirmed
             and window_open({'plan':parent}), 'require unexpired exact delivery approval')
     require(reports.preflight(args)==parent['delivery']['report'],'report style changed')
+    if getattr(args,'approve_control_renewal',None) is not None:
+        require(args.store and args.review_model and args.expect_model,'amendment applies only to a reviewed queue')
     if (args.review_model or args.expect_model or args.store or args.start_handoff
             or args.host_proof or args.host_capabilities or args.review_preview):
         result=review(args,root,cfg,load)

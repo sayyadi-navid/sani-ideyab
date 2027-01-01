@@ -35,3 +35,9 @@ Continue on market-review-progress, market-host-next, market-handoff-claim, mark
 ## تشخیص مستقل
 
 آزمون --probe-browser محلی است. فقط برای کنترل مستقل با اجازهٔ صریح، فرمان sani-doctor --workspace CASE --browser auto --probe-https را به کار ببرید. این فرمان یک سند HTTPS غیر فروشگاهی را بررسی می‌کند. در جریان عادی طرح، آن را دوباره اجرا نکنید. اگر امکان اجرای امن فراهم نبود، دلیل را در گزارش بنویسید، صفحهٔ بدون دکمه را پایان تلقی نکنید و درخواست نامعلوم را مجدداً نفرستید.
+
+### Embedded documents and a spent diagnostic
+
+Sani discards embedded frames without loading them. Only the bound main document can establish identity. An unexpected top-level navigation, an access restriction or an unknown dispatch still stops the affected route.
+
+A completed HTTPS control can return a local navigation error before any store action. The offline `--review-preview` may then return a separate `amendment_sha256` for a single corrected diagnostic. Show its exact scope, unchanged deadline and reduced store allowance first. Pass `--approve-control-renewal DIGEST` on the same reviewed command only after explicit approval of that amendment. It consumes one of the remaining actions and its full resource allocation, and preserves both receipts. Never repeat a control automatically, transfer authority or change the host or queue.
