@@ -50,7 +50,11 @@ def evidence_ledger(receipt,diagnostics):
     cov=receipt['coverage']
     nat=receipt.get('native_page_analysis') or {}
     work=nat.get('worklist',{})
-    return dict(review_routes=diagnostics or {},listings=receipt['registry'],
+    from .review_candidates import pending_rows
+    from .review_depth import surfaces
+    pending=pending_rows(receipt.get('receipts',[]))
+    return dict(**({'unconfirmed_response_texts':pending} if pending else {}),
+                public_surfaces=surfaces(receipt),review_routes=diagnostics or {},listings=receipt['registry'],
                 worklist=work.get('rows',[]),full=nat.get('complete_observations',[]),
                 selected=[x for x in cov['rows'] if x.get('representation')==product.EXPERIENCE],
                 evidence_sha256=cov['evidence_sha256'],coverage=work.get('coverage'),

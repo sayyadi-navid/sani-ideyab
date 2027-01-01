@@ -420,7 +420,8 @@ def remaining(state):
                                ('wall_seconds', state.get('wall_seconds', 0), b['start_wall_seconds']),
                                ('model_seconds', state.get('model_seconds', 0), b['start_model_seconds'])]:
         out[key] = max(0, limits[key] - (current - start))
-    out['records']=max(0,out['records']-sum(r.get('public_slots',0) for r in state['receipts'][b['start_receipt']:]))
+    out['records']=max(0,out['records']-sum(r.get('public_slots',0)+r.get('response_slots',0)
+                                       for r in state['receipts'][b['start_receipt']:]))
     quarantine=sum(r['timing_reservation']['visible_limit']['records']
                    for r in state['receipts'][b['start_receipt']:] if r['status']=='interrupted_unknown'
                    and 'visible_limit' in r.get('timing_reservation',{}))

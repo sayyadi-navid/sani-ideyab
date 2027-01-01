@@ -113,7 +113,7 @@ def read(root,prev,rec):
     require(type(a[6]) is list and len(a[6])<=len(rows)+1,'invalid control set')
     for tag,label,aria,idx,disabled in a[6]:
         if (store=='bazaar' and tag=='BUTTON' and idx is None and disabled is True
-                and label==aria==page.BAZAAR_FINISHED and len(a[6])==1 and t['page_action']=='more'):
+                and label==aria==page.BAZAAR_FINISHED and sum(c[3] is None for c in a[6])==1 and t['page_action'] in ('more','expand')):
             controls.append(dict(label=label,button=True,href=None,index=None,disabled=True))
             continue
         require(tag=='BUTTON' and label and aria in [None,label] and disabled is False

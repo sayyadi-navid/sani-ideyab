@@ -1,5 +1,10 @@
 # Changelog · تغییرات
 
+## v1.11.11 · Stable
+
+- برای برآورد بودجه، عمق‌های متفاوت فهرست نظرها را مقایسه کنید. متن نمایان، گزیده و پایان مستند را برای هر منبع جدا ببینید. تطبیق دوبارهٔ مسیر از پروندهٔ پیشین با اختیار تازه انجام می‌شود.
+- Compare review depth scenarios and reconcile review text, product identity and list position across authorized sessions. Read the findings and decisions in one four-part study.
+
 ## v1.11.10 · Stable
 
 - پیش از اجرای پژوهش، مسیر مرورگر و سهم دریافت نظرها را بررسی کنید. گزارش، متن‌های تازه و وضعیت هر مرحله را جداگانه نشان می‌دهد.

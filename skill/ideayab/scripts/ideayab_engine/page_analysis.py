@@ -225,7 +225,7 @@ def candidate(obs,path,rec,note,scope):
     if not obs or not isinstance(obs['text'],str) or not obs['text'].strip():
         return None,'missing_or_ambiguous_review_structure_or_subject'
     text=obs['text']
-    if obs.get('truncated') or re.search(r'(?:…|\.{3,}|نمایش بیشتر|ادامه نظر|read more|show more)\s*$',page.clean(text),re.I):
+    if obs.get('truncated') or not obs.get('verified_punctuation') and re.search(r'(?:…|\.{3,}|نمایش بیشتر|ادامه نظر|read more|show more)\s*$',page.clean(text),re.I):
         return None,'excerpt_or_expand_required'
     if page.PROMOTION.search(page.clean(text)):return None,'promotional_or_external_content'
     if len(text)>30000:return None,'review_length_limit'
@@ -448,7 +448,7 @@ def gather(parent,extra=0):
             n['review_role']=judgment['role'] if judgment else None
             n['review_model_sha256']=evidence['model_sha256']
             eligible=bool(judgment and judgment['role'] in FOCUS)
-        end=state=='explicit_end' and len(n['timeline'])>1 and n['timeline'][-1]['operator']=='more'
+        end=state=='explicit_end' and len(n['timeline'])>1 and n['timeline'][-1]['operator'] in ('more','expand') and any(step['operator']=='more' for step in n['timeline'])
         complete=(end and gap in (None,0) and not n['held'] and not n['unexpanded']
                   and not n.get('continuity_gap') and not n.get('count_conflict') and not n.get('retained_unprocessed')
                   and not n.get('pagination_failure'))

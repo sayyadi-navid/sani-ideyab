@@ -17,6 +17,12 @@ def policy(s, targets, prices, sel, delta):
     defaults=dict(seconds=seconds,wall_seconds=seconds,records=min(20000,max(n,2*initial,ceil(delta['records']/requests))),
                   bytes=min(8000000,max(1000000,2*max(sample,default=0),
                                        ceil(delta['resources']['receive_bytes']/requests))))
+    if (s['plan'].get('delivery') or {}).get('routes',{}).get('mode')=='system-reviews':
+        # Keep the old ceiling for older receipts. Explicitly bounded under one new grant.
+        from . import BUILD, __version__
+        if s['plan']['delivery'].get('build')==[__version__,BUILD]:
+            from math import isqrt
+            defaults['records']=min(delta['records'],max(defaults['records'],initial+isqrt(20*delta['records'])+10))
     explicit=sel.get('action_limits',{})
     require(isinstance(explicit,dict) and set(explicit)<=set(defaults),'unknown visible action limit')
     caps={**defaults,**explicit}

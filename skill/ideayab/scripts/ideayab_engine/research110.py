@@ -75,6 +75,7 @@ def plan(cfg):
     legacy.pop('delivery', None)
     legacy.pop('budget', None)
     legacy.pop('public_technical_target', None)
+    legacy.pop('public_profile_targets',None)
     require(isinstance(cfg.get('intake'),dict),'intake object required')
     if cfg.get('intake',{}).get('mode')=='refresh':
         p=refresh.derive(cfg)
@@ -85,6 +86,29 @@ def plan(cfg):
     p['schema_version'] = SCHEMA
     p['budget_mode'] = cfg.get('budget_mode', 'adaptive')
     p['budget'] = sb.initial_budget(p, cfg)
+    if 'public_profile_targets' in cfg:
+        targets=cfg['public_profile_targets']
+        limit=p['budget']
+        require('public_technical_target' not in cfg and 'refresh' not in cfg
+            and p['native'] and p['scope']['mode']=='feasibility'
+            and type(targets) is list and targets
+            and len(targets)==limit['requests']==limit['stages']['profile']
+            and not limit['retry_reserve'] and p['budget_mode']=='adaptive',
+            'exact public profile inventory required without discovery or retry')
+        counts={'bazaar':0,'myket':0}
+        seen=set()
+        for row in targets:
+            require(type(row) is dict and set(row)=={'store','package','url'},'public profile keys')
+            store,pkg=row['store'],row['package']
+            require(store in counts and type(pkg) is str and competitors.PACKAGE.fullmatch(pkg)
+                    and row['url']==competitors.app_url(store,pkg)
+                    and competitors.package_from_link(store,row['url'])==pkg
+                    and (store,pkg) not in seen,'invalid public profile target')
+            counts[store]+=1
+            seen.add((store,pkg))
+        require(all(n==limit['per_provider'].get(k,0) for k,n in counts.items()),'target quota mismatch')
+        p['public_profile_targets']=deepcopy(targets)
+        p['queries']=[]
     if 'public_technical_target' in cfg:
         subject=cfg['public_technical_target']
         require(isinstance(subject,dict) and set(subject)=={'store','package','url'},
@@ -139,6 +163,8 @@ def plan(cfg):
         require(not p['budget']['stages'].get('review'), 'native review-only requests unavailable; fund profile or exploration with local record slots')
     if p.get('public_technical_target'):
         p['coverage_strategy']='Single technical subject. No discovery, related-product expansion or market inference.'
+    if p.get('public_profile_targets'):
+        p['coverage_strategy']='Explicit public profile cohort. No discovery or expansion. Reviews require a valid page, an evidence-backed competitive role and a separate reserve.'
     if 'delivery' in cfg:
         from .delivery import contract
         p['delivery'] = contract(cfg, p)
@@ -161,6 +187,14 @@ def start(cfg):
                 'initial_approval': None, 'batches': [], 'initial_cohort_frozen': False,
                 'forecast_history': [], 'execution_kind': None, 'first_locked_snapshot': None}}
     if p.get('refresh'):refresh.seed(s)
+    if p.get('public_profile_targets'):
+        for row in p['public_profile_targets']:
+            _register(s,row['store'],[dict(package=row['package'],url=row['url'])],
+                      _task('public_target',row['store'],family='declared_public_url',
+                            package=row['package'],origin='explicit'),at)
+        require(len(s['registry'])==len(p['public_profile_targets']),'incomplete public cohort')
+        _freeze(s)
+        s['research110']['cohort_freeze_reason']='explicit public profiles only'
     subject=p.get('public_technical_target')
     if subject:
         store=subject['store']
@@ -295,7 +329,7 @@ def pending(s):
         if p.get('public_controls'):
             from .public_walk import scheduled
             result.extend(scheduled(s))
-    if p.get('public_technical_target'):
+    if p.get('public_technical_target') or p.get('public_profile_targets'):
         return [t for t in result if execution.target_matches(p,t)]
     from .listing_admission import direct as has_operator
     direct = [e for e in entries if _active(s, e) and e.get('profile') and
@@ -487,7 +521,7 @@ def _ingest(s, t, result, rec, observed, url):
             # Always retain observed cards. Expansion scheduling is bounded by
             # frontier policy; a related card does not itself become relevant.
             cards = competitors.parse_cards(provider, raw, limit=len(doc.cards))
-            if s['plan'].get('public_technical_target'):
+            if s['plan'].get('public_technical_target') or s['plan'].get('public_profile_targets'):
                 rec['out_of_scope_related_cards']=len(cards)
                 cards=[]
             summary = _register(s, provider, cards, {**t, 'family': 'related', 'parent': entry['listing_id']}, observed)
@@ -1631,6 +1665,13 @@ def host_step(cfg, workspace, *, response=None, confirmed=False, fault_hook=None
             _raw(s, row, t['id']); s['host_observations'].append({'task_id': t['id'], 'evidence_id': row['evidence_id'],
                 'sha256': fingerprint(row), 'url': row['url'], 'target_job_id': t.get('target_job_id'),
                 'target_package': t.get('package'), 'target_listing_id': t.get('listing_id')})
+        from .review_candidates import packet
+        extra=packet(record)
+        if extra:
+            require(room and record['status']=='unavailable' and not rows and
+                    t.get('page_action')=='more' and meter.fit(record,'raw_rows',extra['items']),
+                    'response evidence exceeds grant')
+            record['response_slots']=extra['items']
         meter.finish(record,len(rows))
         ea.attach(record, s['raw_rows'][raw_start:], s['registry'], s['plan']['scope'],plan=s['plan'])
         prior_observed = rr.observe_state(s); charge_before = rr.charge_snapshot(s)

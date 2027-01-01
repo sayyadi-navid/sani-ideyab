@@ -148,6 +148,9 @@ def scheduled(s,review_set=None,*,legacy=False,rules=None):
         if (not e or not e.get('profile') or e.get('identity_only') or e['profile_receipt_id']!=root['task']['id']
             or s.get('selection') and e['package'] not in s['selection']['packages']
             or e['provider'] in s['blocked_providers']+s['unavailable_providers']):continue
+        if s['plan'].get('delivery',{}).get('resume'):
+            from .review_depth import may_continue
+            if not may_continue(s,root):continue
         proof=None
         if review_set:
             row=review_set['pages'].get(lid)
@@ -340,6 +343,9 @@ def admissible(root,prev,rec,scope,*,history=None,_index=None):
     if 'frame' in x:
         from .public_frame import read
         found,nav=read(root,prev,rec)
+        if fresh:
+            from .review_text import confirm
+            confirm(rec,prev,found)
         profile=root['pdp_validation']['parsed_profile']
         w=make_window(profile,profile['description'],root['public_window']['application'],found,nav,mutable=fresh)
         if fresh:

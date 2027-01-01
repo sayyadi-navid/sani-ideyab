@@ -276,7 +276,7 @@ def navigation(store,controls,signals,n):
         return dict(state='disabled_or_unsupported_control',control=None,declared=n)
     if choice:
         return dict(state='expand' if expand else 'more',control=choice,declared=n)
-    explicit=terminal_control(store,controls) or any(x in END for x in signals)
+    explicit=not controls and any(x in END for x in signals) or terminal_control(store,controls)
     return dict(state='explicit_end' if explicit else 'no_public_next_observed',control=None,declared=n)
 
 

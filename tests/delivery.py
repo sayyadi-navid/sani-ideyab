@@ -165,6 +165,33 @@ class Delivery(unittest.TestCase):
         return self.cli('sani-run',self.plan,'--workspace',self.home,'--approve-plan',pin or self.pin,
                       '--public-access-confirmed','--fixtures',self.fake,ok=ok)
 
+    def test_exact_products_from_installed_skill(self):
+        self.skill=True
+        c=synthetic()
+        c['budget']={'requests':1,'seconds':30,'wall_seconds':80,'records':100,
+                     'stages':{'profile':1},'per_provider':{'bazaar':1},
+                     'resources':{'cards':100,'receive_bytes':2000000,'retain_bytes':2000000}}
+        product={'store':'bazaar','package':'org.example.stock.bazaar',
+                 'url':'https://cafebazaar.ir/app/org.example.stock.bazaar'}
+        c['public_profile_targets']=[product]
+        self.src=self.save('restricted',c)
+        prepared=self.start()
+        self.assertEqual(prepared['plan']['queries'],[])
+        self.assertEqual(prepared['plan']['public_profile_targets'],[product])
+        result=self.run_study()
+        state=read(self.home/'market-state.json')
+        self.assertEqual(len(state['receipts']),1)
+        self.assertEqual(set(state['registry']),{'bazaar:'+product['package']})
+        self.assertEqual(state['receipts'][0]['task']['stage'],'profile')
+        self.assertEqual(state['receipts'][0]['status'],'ok')
+        from ideayab_engine.execution import target_matches
+        t=state['receipts'][0]['task']
+        for change in (dict(package='wrong.pkg'),dict(provider='myket'),dict(stage='discovery'),dict(follow_up=True)):
+            self.assertFalse(target_matches(state['plan'],dict(t,**change)))
+        for change in ([],[product,product],[dict(product,url=product['url']+'?x=1')]):
+            with self.assertRaises(ValueError):
+                engine.plan(dict(c,public_profile_targets=change))
+
     def verify(self,receipt):
         p=Path(receipt['pdf'])
         self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(),receipt['pdf_sha256'])

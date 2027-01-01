@@ -4,6 +4,8 @@ import shutil
 from ideayab_engine import secure_io, public_page
 from pathlib import Path
 from system_browser_offline import BoundHTTP, rendered_flow
+from observed_list import Envelope,in_browser
+from review_format import InspectOnly
 from tempfile import TemporaryDirectory
 from datetime import timedelta
 import json
@@ -72,6 +74,21 @@ class Local(unittest.TestCase):
     def event(self,action):
         self.tab.evaluate('()=>{'+self.code+action+';};}')
         return self.x.observe(self.h,self.g,self.prev,self.t['session'])
+
+    def test_versioned_chunk_unavailable_under_prior_grant(self):
+        in_browser(self,lazy=True,profile='previous')
+
+    def test_versioned_chunk_under_new_grant_in_one_tab(self):
+        in_browser(self,lazy=True,profile='current')
+
+    def test_approved_response_quarantined_when_display_fails(self):
+        in_browser(self,profile='error')
+
+    def test_same_origin_chunk_after_real_control(self):
+        in_browser(self,lazy=True)
+
+    def test_observed_contract(self):
+        in_browser(self)
 
     def test_verified_click_only_page_read(self):
         rendered_flow(self,ui=True)
@@ -295,6 +312,59 @@ class Local(unittest.TestCase):
         # Verify the actual invariant at the boundary rather than that UI choice.
         self.assertEqual(responses,[url])
         self.assertEqual(calls.count(url),1)
+
+    def test_error_phrase_in_review_preserves_text_and_pagination(self):
+        note='هنگام انبارگردانی خطا در دریافت کالا دیدم.'
+        self.tab.locator('article p').evaluate('(p,v)=>p.textContent=v',note)
+        self.bind(self.tab)
+        x=self.event("""this.previousElementSibling.insertAdjacentHTML('beforeend',
+          '<article class="page-module__q__review"><p>خطا در دریافت گزارش ثبت شده بود.</p></article>');
+          this.innerText='نظرهای بیشتر'""")
+        self.assertEqual(x['status'],'ok')
+        self.assertEqual(len(x['frame']['items']),2)
+        self.assertEqual(x['frame']['items'][0][0],note)
+        self.assertEqual(self.tab.evaluate('window.count'),1)
+
+    def test_review_quoting_error_cannot_hide_a_real_alert(self):
+        self.tab.locator('article p').evaluate('p=>p.textContent="در ابزار خطا در دریافت داشتم"')
+        self.bind(self.tab)
+        x=self.event("""this.insertAdjacentHTML('beforebegin','<div role="alert">خطا در دریافت</div>')""")
+        self.assertEqual(x['status'],'unavailable')
+        self.assertEqual(x['ui_evidence']['count'],1)
+        self.assertEqual(x['ui_evidence']['error'],'خطا در دریافت')
+        self.assertEqual(self.tab.evaluate('window.count'),1)
+
+    def test_unattributed_problem_outside_a_quote_still_rejects(self):
+        from playwright.sync_api import Error
+        self.tab.locator('article p').evaluate('p=>p.textContent="خطا در دریافت"')
+        self.tab.evaluate("""()=>document.body.insertAdjacentHTML('beforeend',
+            '<div>خطا در دریافت</div>')""")
+        with self.assertRaisesRegex(Error,'unattributed error'):
+            self.x.read(self.tab,self.t)
+
+    def test_misplaced_alert_is_not_a_quotation(self):
+        from playwright.sync_api import Error
+        self.tab.locator('article p').evaluate("""p=>{p.textContent='خطا در دریافت';p.setAttribute('role','alert')}""")
+        with self.assertRaisesRegex(Error,'unattributed error'):
+            self.x.read(self.tab,self.t)
+
+    def test_product_version_excludes_adjacent_badge_and_ignores_review_links(self):
+        self.tab.locator('main > div').first.evaluate("""group=>{
+            group.className='generic__tags'
+            group.innerHTML='<a href="#app-changelog">نسخه ۱.۴</a><span>پرداخت درون‌برنامه‌ای</span>'
+        }""")
+        self.tab.locator('main').evaluate("""main=>main.insertAdjacentHTML('beforeend',
+            '<aside><a href="#app-changelog">نسخه ۹.۸</a></aside>')""")
+        self.assertEqual(self.x.read(self.tab,self.t)[1],'نسخه ۱.۴')
+
+    def test_duplicate_or_hidden_version_tag_fails_closed(self):
+        from playwright.sync_api import Error
+        for tag in ('<a hidden href="#app-changelog">نسخه ۱.۴</a>',
+                    '<a href="#app-changelog">نسخه ۱.۴</a><a href="#app-changelog">نسخه ۲.۵</a>'):
+            self.tab.locator('main > div').first.evaluate(
+                "(g,s)=>{g.className='generic__tags';g.innerHTML=s}",tag)
+            with self.assertRaisesRegex(Error,'ambiguous version'):
+                self.x.read(self.tab,self.t)
 
     def test_localized_error_does_not_repeat_click(self):
         x=self.event("""this.innerText='تلاش دوباره';this.insertAdjacentHTML('beforebegin','<div role="alert">خطا در دریافت دیدگاه‌ها</div>')""")

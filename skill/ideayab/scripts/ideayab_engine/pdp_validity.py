@@ -271,7 +271,40 @@ def _profile(store, package, item, doc, observed_at):
     }
 
 
-def _content_reasons(profile):
+_PRODUCT_REF = re.compile(r"https?://(?:www\.)?(?:cafebazaar\.ir|myket\.ir)/app/([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)")
+_REPLACEMENT = re.compile(r"(?:جایگزین (?:این|همین) (?:نرم افزار|برنامه|اپلیکیشن) (?:خواهد(?: شد| بود)?|شده است|است|می شود)|"
+                          r"(?:will replace|replaces|has replaced) this (?:app|application))\b")
+
+
+def _successor_notice(profile, observed):
+    """Separate a labelled successor link from an identity claim. No navigation."""
+    if not observed:return False
+    primary=profile['package']
+    urls=observed['page_urls']
+    if not ({'link:canonical','meta:og:url'}<={r['source'] for r in urls} and
+            all(r.get('valid_pdp_url') and r.get('package')==primary for r in urls) and
+            any(not r.get('related') and r.get('kind')=='locator' and r.get('valid_pdp_url')
+                and r.get('package')==primary for r in observed['payload_identities']) and
+            _normal(profile['name']) in _normal(observed.get('page_title') or '')):
+        return False
+    raw=profile['description']
+    links=[m for m in _PRODUCT_REF.finditer(raw) if m[1]!=primary]
+    if len(links)!=1:return False
+    ref=links[0]
+    if ref.end()<len(raw) and not raw[ref.end()].isspace():return False
+    start=_normal(raw[max(0,ref.start()-240):ref.start()])
+    replace=_REPLACEMENT.search(start)
+    if not replace:return False
+    context=start[replace.end():]
+    # The same short notice must announce a replacement and label the link.
+    # No exception for a generic cross-link, negation, ownership or package ID.
+    if re.search(r'\b(?:نیست|نخواهد|نمی|نشده|نشد|نه|هرگز|مگر|not|never|unless|cannot|no)\b',start):return False
+    return bool(len(context)<=140 and re.search(
+        r'(?:محصول|برنامه|نسخه|اپلیکیشن) جدید.{0,55}(?:لینک|پیوند)(?: در)? (?:بازار|مایکت)$|'
+        r'(?:new|replacement) (?:app|application|version).{0,55}(?:link|download)$', context))
+
+
+def _content_reasons(profile, *, successor=False):
     name = _normal(profile.get("name") or "")
     desc = _normal(profile.get("description") or "")
     raw = profile.get("description") or ""
@@ -303,7 +336,8 @@ def _content_reasons(profile):
     # Only explicit ownership/package statements and app routes count here.
     # A domain in a support address is not proof of an Android package mismatch.
     claimed = re.findall(r"(?:belongs\s+to|for\s+package|package(?:\s+name)?\s*[:=]?|شناسه\s+بسته\s*[:=]?)\s+([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)", raw, flags=re.I)
-    claimed.extend(re.findall(r"https?://(?:www\.)?(?:cafebazaar\.ir|myket\.ir)/app/([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)", raw))
+    if not successor:
+        claimed.extend(_PRODUCT_REF.findall(raw))
     if any(x.rstrip(".") != profile.get("package") for x in claimed):
         reasons.append("description_identity_conflict")
     return list(dict.fromkeys(reasons))
@@ -631,7 +665,12 @@ def validate(store, package, html, *, expected_url, observed_url, http_status,
     if not profile["name"]:
         _finish(result, "uncertain_payload", "missing_app_name")
         return _apply_duplicates(result, _duplicate_evidence(result, prior_profiles))
-    reasons = _content_reasons(profile)
+    successor = (complete_page and result["provenance"].get("description_basis")=="public_pdp_dom" and
+                 _successor_notice(profile, result["observed_identity"]))
+    reasons = _content_reasons(profile, successor=successor)
+    if successor and not reasons:
+        result["warnings"].append("linked_successor_not_followed")
+        result["provenance"]["linked_product_policy"]="corroborated_migration_notice/1"
     if reasons:
         if "placeholder_title" in reasons:
             result["useful_fields"] = [x for x in result["useful_fields"] if x != "name"]

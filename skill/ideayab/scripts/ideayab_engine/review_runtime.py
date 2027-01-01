@@ -139,6 +139,8 @@ def check_receipt(row,b):
                 (renewal['kind']=='ui_recovery' and policy(b)['ui_recovery'] and t['page_action']!='open'),
                 'unapproved session transition')
     if 'status' not in row:return
+    from .review_candidates import validate
+    validate(row)
     m=row.get('runtime')
     require(m and m['outcome'] in AFTER and m['permit']==fp(row['execution_permit']) and
             m['plan']==b['approval']['plan_sha256'],'missing dispatch evidence')

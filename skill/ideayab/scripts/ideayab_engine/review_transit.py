@@ -106,7 +106,7 @@ def contract(s,provider,rule,waiting,cohort_ids=None):
         route=s['plan'].get('delivery',{}).get('routes',{})
         denied=set(route.get('exclude',[]))
         attempted={r['task']['listing_id'] for r in s['receipts'] if r['task'].get('page_action')}
-        require(route.get('mode') in ('system-ui','system','system-list') and check['host_sha256']==route['browser_sha256']
+        require(route.get('mode') in ('system-ui','system','system-list','system-reviews') and check['host_sha256']==route['browser_sha256']
             and not waiting.get(provider) and not any(x['status']=='interrupted_unknown' for x in s['receipts']
                 if x['task']['provider']==provider) and not any(x.get('route_gate',{}).get('halted') for x in s['receipts']
                 if x['task']['provider']==provider),'unverified or unresolved route')
@@ -128,7 +128,11 @@ def contract(s,provider,rule,waiting,cohort_ids=None):
         require(not check['fallback'] and prior['task']['listing_id'] not in ids
                 and not prior.get('route_gate',{}).get('halted'),
                 'route stopped or no remaining diagnostic allowance')
-    return dict(**check,prior_unknown=prior and prior['attempt_id'],provider=provider,
+    from .review_envelope import disclosure
+    from copy import deepcopy
+    public=disclosure(check.get('public_ui'))
+    metadata={'public_metadata':deepcopy(public)} if public else {}
+    return dict(**check,**metadata,prior_unknown=prior and prior['attempt_id'],provider=provider,
                 health='unverified',mode='charged_first_open',max_unknown=2)
 
 
@@ -203,6 +207,10 @@ def transitions(check,rows):
             reason='route_scope_mismatch'
         elif r['status']=='blocked':
             reason='source_access_restricted'
+        elif (check.get('public_metadata') and r['status']=='unavailable'
+              and any(k.startswith('post_') for k in
+                      (((r.get('runtime') or {}).get('transport') or {}).get('system_https') or {}).get('skipped',{}))):
+            reason='store_list_contract_changed'
         elif r['status']=='interrupted_unknown':
             unknown+=1
             cause=r['attempt_id']

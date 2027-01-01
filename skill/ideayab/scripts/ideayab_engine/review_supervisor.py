@@ -25,9 +25,6 @@ READER = r'''market=>{
        main.querySelectorAll(sel).length!==1||main.querySelectorAll('h1').length!==1||
        /captcha|verify you are human|too many requests|access denied|من ربات نیستم/i.test(document.body.innerText))throw Error('stop: invalid or restricted page')
     const g=main.querySelector(sel)
-    if(/خطا در دریافت/.test(document.body.innerText)&&
-       !Array.from(g.querySelectorAll('[role="alert"]')).some(x=>x.clientHeight&&/خطا در دریافت/.test(x.innerText)))
-       throw Error('unattributed error')
     const reviewObject=e=>bz||!e.closest('.review-summary-wrapper')
     const arts=Array.from(g.querySelectorAll(bz?'article':'.comment-wrapper>.comment-box')).filter(reviewObject)
     const visible=x=>!!(x.clientHeight&&x.clientWidth)
@@ -52,6 +49,24 @@ READER = r'''market=>{
                     /(?:^|\s)(?:excerpt|truncated|preview|short-text)(?:\s|$)/.test(p.className)
       return [p.innerText.trim(),star||null,date||null,a.getAttribute('data-app-version'),a.getAttribute('data-review-id'),clipped]
     })
+    // Review prose can quote the service. Attribute each matching phrase
+    // after validating the rows. No page is rewritten and all source-level
+    // restriction checks stay in effect, including the independent guard.
+    const errors=x=>(x.innerText.match(/خطا در دریافت/g)||[]).length
+    const total=errors(document.body)
+    if(total){
+      let explained=0
+      for(const a of arts){
+        const p=a.querySelector(':scope>p')
+        if(!p.childElementCount && !p.closest('[role="alert"],[role="status"],[aria-live],[role="button"],button'))
+          explained+=errors(p)
+      }
+      for(const a of g.querySelectorAll('[role="alert"]')){
+        if(!visible(a)||a.closest('article,.comment-box')||a.querySelector('[role="alert"],article,.comment-box'))continue
+        explained+=errors(a)
+      }
+      if(explained!==total)throw Error('unattributed error')
+    }
     const buttons=Array.from(g.querySelectorAll('button,a,[role="button"],summary,input')).filter(reviewObject).filter(visible).map(b=>{
       const owner=b.closest('article,.comment-box')
       if(owner&&arts.indexOf(owner)<0)throw Error('other context')
@@ -61,7 +76,16 @@ READER = r'''market=>{
     const headings=Array.from(main.querySelectorAll('h1,h2,h3,h4,[role="heading"]'))
     const idx=headings.findIndex(h=>h.closest('#reviews'))
     const after=bz?(idx>=0?headings[idx+1]?.innerText:null):g.nextElementSibling?.innerText.split('\n')[0]
-    return [main.querySelector('h1').innerText,main.innerText.match(bz?/نسخه[^\n]+/:/نسخه [۰-۹.]+/)?.[0],
+    const title=main.querySelector('h1')
+    // Prefer the version linked to this product heading. Presentation may
+    // place price badges on that same line or in a separate flex box.
+    const tags=bz?title.parentElement.querySelectorAll(':scope > [class$="__tags"] > a[href="#app-changelog"]'):[]
+    if(tags.length>1 || tags.length && (
+         !tags[0].getClientRects().length || tags[0].closest('[hidden],[aria-hidden=true],article,aside')
+         || tags[0].innerText.trim()!==tags[0].textContent.trim()
+         || !tags[0].innerText.trim().startsWith('نسخه ')))throw Error('ambiguous version')
+    const version=tags.length?tags[0].innerText.trim():main.innerText.match(bz?/نسخه[^\n]+/:/نسخه [۰-۹.]+/)?.[0]
+    return [title.innerText,version,
       g.querySelector(bz?'#app-reviews-heading':'.rating-title').innerText.trim(),after,buttons,rows,
       g.querySelectorAll('[aria-busy="true"],[role="alert"],progress').length,
       Array.from(g.querySelectorAll('[role="status"]')).filter(reviewObject).map(s=>s.innerText)]
@@ -270,6 +294,19 @@ class Supervisor:
             if mediated:
                 from .system_browser import attach
                 attach(ctx,tab,self.windows)
+                from .system_browser import RENDERERS
+                if getattr(self,'public_ui',None) in RENDERERS:
+                    from .review_render import browser_event
+                    def event(source, text):
+                        live=self.windows.get(tab)
+                        if live and live.op=='more' and not live.closed:
+                            browser_event(live.render,text)
+                            live.render['message_type']=source
+                    tab.on('pageerror',lambda err:event('page_error',err))
+                    tab.on('console',lambda msg:event('console',msg.text) if msg.type=='error' and
+                           any(w in msg.text.lower() for w in ('chunkload','loading chunk','dynamically imported',
+                              'module script','json','unexpected token','syntaxerror','cors policy',
+                              'content security policy','cross-origin','failed to fetch','networkerror')) else None)
                 self.tabs[sid]=ctx,tab,t['listing_id']
                 return sid
             if getattr(self,'require_origin_tls',False):
@@ -362,6 +399,7 @@ class Supervisor:
                     self.windows[tab]=VerifiedWindow(tab,g['task']['target_url'],g['task']['page_action'],
                         g['max_response_bytes'],turn.limit,lambda: bool(turn.sent) and not self.restricted
                         and not turn.closed and not turn.late(),pin)
+                    self.windows[tab].dispatched=lambda: bool(turn.sent)
                     self.windows[tab].public_ui=getattr(self,'public_ui',None)
                 except (OSError,ValueError):
                     turn.stop='local_prepare_error'
@@ -411,6 +449,8 @@ class Supervisor:
                         trace.doc.update(self.attest(doc,tab,t['target_url']))
                     require(trace.main is doc.request and not trace.partial and not self.restricted,
                             'unverified response provenance')
+            if window:
+                window.phase='awaiting_section'
             before=prev.get('page_payload',{}).get('frame',{}).get('header')
             group=tab.locator(BAZAAR if t['provider']=='bazaar' else MYKET)
             candidate=None
@@ -425,13 +465,23 @@ class Supervisor:
                 if group.count()==1 and group.is_visible():
                     busy=group.locator('[aria-busy="true"],progress').count()
                     alert=group.locator('[role="alert"]:visible')
+                    if window:
+                        window.phase='busy' if busy else 'observing'
                     if not busy:
                         try:v=self.port.observe(sid,t)
                         except Restriction:raise
-                        except Exception:
+                        except Exception as exc:
+                            if window:
+                                window.last_observation=('unattributed_ui_error' if 'unattributed error' in str(exc)
+                                    else 'ambiguous_version' if 'ambiguous version' in str(exc)
+                                    else 'invalid_article' if 'unattested article' in str(exc)
+                                    else 'invalid_structure' if isinstance(exc,ValueError)
+                                    else 'browser_observation_failed')
                             candidate=None
                             tab.wait_for_timeout(min(250,timeout()))
                             continue
+                        if window:
+                            window.last_observation='read'
                         rows=v[5]
                         digest=frame.digest(rows)
                         changed=(target is None or before[8]!=digest or before[6]!=v[4] or before[10]!=v[7])
@@ -444,9 +494,15 @@ class Supervisor:
                                           observed_at=rc.utc().isoformat(),observation_sha256=key)
                             if len(json.dumps(evidence).encode())+1000>g['max_response_bytes']:
                                 return failed('unavailable')
+                            if window:
+                                window.phase='unchanged_with_alert'
+                                from .review_candidates import attach
+                                attach(window,evidence,t,g)
                             turn.evidence=evidence
                             return failed('unavailable',ui_evidence=evidence)
-                        if candidate==key and changed and not v[6] and not msg:break
+                        if candidate==key and changed and not v[6] and not msg:
+                            if window:window.phase='verified_frame'
+                            break
                         candidate=key
                     else:
                         candidate=None
@@ -454,8 +510,12 @@ class Supervisor:
                 tab.wait_for_timeout(min(300,timeout()))
             if window and window.block:self.restricted=window.block
             if self.restricted:raise Restriction()
-            require(not window or not window.error,'incomplete host transport')
+            require(not window or (not window.error and window.render['payload']!='error'),
+                    'incomplete host transport')
             require(not turn.late() and tab.url==t['target_url'],'late or redirected')
+            if window and t['page_action']=='more':
+                from .review_text import attest as text_witness
+                text_witness(window,t,g,rows,v[4],prev['page_payload']['frame']['items'])
             h=[t['target_url'],sid,*v[:5],len(rows),digest,v[6],v[7],rc.utc().isoformat(),g['permit_sha256']]
             observation=dict(observation=[h,frame.digest(h)],snapshot=rows,dispatch_at=turn.sent)
             return frame.response(g,observation,prev,g['campaign']['started_at'])
@@ -518,7 +578,7 @@ class Supervisor:
                     require(binding(self,routing['mode'])==routing['browser_sha256'],'changed browser at dispatch')
                 self.public_ui=(rule.get('transit') or {}).get('public_ui')
                 if self.public_ui:
-                    require(routing.get('mode') in ('system-ui','system','system-list') and routing.get('browser_sha256')
+                    require(routing.get('mode') in ('system-ui','system','system-list','system-reviews') and routing.get('browser_sha256')
                             and isinstance(getattr(self.browser,'_sani_verified',None),dict),
                             'no verified UI binding')
                 self.require_origin_tls=bool((rule.get('transit') or {}).get('require_origin_tls'))

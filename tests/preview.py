@@ -1,5 +1,6 @@
 """Additional synthetic preview checks. Run tests/smoke.py separately for legacy intake."""
 import unittest
+from depth_cases import Depth
 from pathlib import Path
 from smoke import cli
 from ideayab_engine import portable, handoff
@@ -9,7 +10,7 @@ EXAMPLES = Path(__file__).resolve().parents[1]/'skill'/'ideayab'/'examples'
 
 class Preview(unittest.TestCase):
     def test_installed(self):
-        self.assertEqual(cli('--build-info'), {'product': '1.11.10', 'build': '10ROUTES'})
+        self.assertEqual(cli('--build-info'), {'product': '1.11.11', 'build': '11DEPTH'})
 
     def test_evaluate(self):
         preview = cli('sani-workflow', str(EXAMPLES/'evaluate.json'))

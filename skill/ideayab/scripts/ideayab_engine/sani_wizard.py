@@ -191,6 +191,18 @@ def campaign_preview(view, plan):
     if x.get('route_gate'):
         g=x['route_gate']
         summary['route_gate']=g
+        if g.get('public_metadata'):
+            lines.append('پس از کلیک روی ادامه، صفحهٔ بازار با اجازهٔ مبدأ یک درخواست خواندن می‌فرستد. شناسه‌های clientId و deviceId مرورگر خالی همراه نام بسته و بازه به api.cafebazaar.ir می‌روند و در پرونده ذخیره نمی‌شوند.' if view['locale']=='fa' else
+                         'Each visible list click may use one preflight and one public read at api.cafebazaar.ir. The blank web context supplies clientId and deviceId with the product and range. These values are never logged.')
+        if g.get('public_ui')=='public-review-render/2':
+            lines.append('در خطای نمایش، متن عمومی معتبرِ پاسخ جدا از تحلیل و بدون شناسهٔ نویسنده نگهداری می‌شود.' if view['locale']=='fa' else
+                         'After a display error, bounded public text is kept apart from analysis without author identifiers.')
+        if g.get('public_ui') in ('public-review-render/1','public-review-render/2'):
+            lines.append('تا دو فایل جاوااسکریپت یا شیوه‌نامه از خود بازار در سقف چهار خواندن هر کلیک.' if view['locale']=='fa' else
+                         'Up to two same-store scripts or stylesheets within four reads per click.')
+        if g.get('public_ui')=='public-review-observe/1':
+            lines.append('کلیک تشخیصی فقط ساختار را بررسی می‌کند و هیچ داده‌ای نمی‌فرستد.' if view['locale']=='fa' else
+                         'An inspection click records structure only and transmits nothing.')
         lines.append(('کنترل مسیر با یک بازکردن از همین بودجه، ادامه فقط پس از تأیید صفحه و پاسخ. هدف نخست ' if view['locale']=='fa'
                      else 'One charged check. Continue only after validated document and response. First target ')+g['first'])
         if g['fallback']:

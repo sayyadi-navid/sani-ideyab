@@ -20,7 +20,7 @@ def _item(entry, binding):
     meta=[entry.get(k) for k in ('stars','date','version')]
     rid=entry.get('source_id')
     rid=rid if isinstance(rid,str) and rid.strip() else None
-    kind=('excerpt' if entry.get('truncated') or CLIP.search(text) else
+    kind=('excerpt' if entry.get('truncated') or (CLIP.search(text) and not entry.get('verified_punctuation')) else
           'invalid' if len(text)>30000 or page.PROMOTION.search(text) else 'full')
     atom=fp([binding,text,meta,rid,kind])
     stable=fp([binding,'review_id',rid]) if rid else None
@@ -121,6 +121,9 @@ def reconcile(root,prev,rec,w,found,stamp,history,*,_index=None):
         if a['key']:positions[a['key']].append(i)
     for a in items:
         if a['id'] and a['kind']=='full':seen_ids[a['id']].add(a['text'])
+    for item,(_,value) in zip(items,found):
+        if value and value.get('verified_punctuation') and item['kind']=='full':
+            item['verbatim']=True
     expanded=_expansion(root,prev,t,found) if op=='expand' else None
     overlap=novel=blocked=moved=0
     for j,a in enumerate(items):

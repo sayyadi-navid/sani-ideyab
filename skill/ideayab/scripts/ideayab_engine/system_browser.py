@@ -16,6 +16,7 @@ import zlib
 from urllib.parse import urlsplit
 
 from .execution import require
+from . import review_envelope as envelope
 from .models import fingerprint as fp
 from . import research_policy as policy
 
@@ -65,12 +66,12 @@ def recommend():
         identity()
     except (ValueError, OSError, TypeError):
         return 'verified'
-    return 'system-ui'
+    return 'system-reviews'
 
 
 def binding(browser, mode):
     from .review_transit import host_info
-    if mode in ('system','system-ui','system-list'):
+    if mode in ('system','system-ui','system-list','system-reviews'):
         browser.browser._sani_verified = identity()
     return fp(host_info(browser.browser, browser.identity))
 
@@ -99,14 +100,21 @@ def public_resource(req, tab, url, op):
 # A distinct consent policy. It never upgrades an already authorized GET route.
 PUBLIC_UI='public-review-click/1'
 PUBLIC_LIST='public-review-list/2'
-CLICK_POLICIES=(PUBLIC_UI,PUBLIC_LIST)
+OBSERVE='public-review-observe/1'
+ENVELOPE=envelope.POLICY
+RENDER=envelope.RENDER
+CURRENT=envelope.CURRENT
+RENDERERS=(RENDER,CURRENT)
+TYPED=(ENVELOPE,*RENDERERS)
+CLICK_POLICIES=(PUBLIC_UI,PUBLIC_LIST,OBSERVE,*TYPED)
 
 
-def cors_read(headers,preflight):
+def cors_read(headers,preflight,anonymous=False):
     if headers.get('access-control-allow-origin') not in ('https://'+ORIGIN,'*'):
         return False
     def grants(k,v):
-        return v in [x.strip().lower() for x in headers.get(k,'').split(',')]
+        values=[x.strip().lower() for x in headers.get(k,'').split(',')]
+        return v in values or (anonymous and '*' in values)
     return not preflight or (grants('access-control-allow-methods','post') and
                              grants('access-control-allow-headers','content-type'))
 
@@ -172,6 +180,20 @@ def public_click(req,tab,url,op,mode=PUBLIC_UI):
             or re.search(r'[\x00-\x20\x7f\\#]',req.url)
             or not re.fullmatch(r'/app/[A-Za-z0-9_.]+',target.path)):
         return 'invalid_address'
+    if mode==OBSERVE:
+        return 'inspect_only'
+    if mode in TYPED:
+        if op!='more' or p.netloc!=PUBLIC[1] or p.query or not public_list_path(p.path):
+            return 'list_route'
+        h=req.headers
+        if h.get('origin')!='https://'+ORIGIN or 'next-action' in h:
+            return 'source'
+        if any(k.lower() in ('authorization','cookie','x-api-key','x-csrf-token','proxy-authorization') for k in h):
+            return 'credentials'
+        if not re.fullmatch(r'(?:application/json|text/plain)(?:;\s*charset=utf-8)?',
+                            h.get('content-type',''), re.I):
+            return 'content_type'
+        return envelope.explain(req.post_data_buffer,target.path.rsplit('/',1)[-1])
     if p.netloc!=ORIGIN and (mode!=PUBLIC_LIST or p.netloc not in PUBLIC):
         return 'origin' if mode==PUBLIC_UI else 'unlisted_host'
     if p.query:
@@ -224,9 +246,21 @@ class VerifiedWindow:
         self.deadline, self.active, self.cap = deadline, active, cap
         self.count = self.size = self.filtered = 0
         self.skipped = {}
+        from .review_render import initial
+        self.render = initial()
+        self.candidates = None
+        self.phase = 'transport'
+        self.last_observation = None
+        self.inspection = None
+        self.list_read = dict(options_sent=False, options_status=None, allowed=False,
+                              post_sent=False, post_status=None, accepted=False)
+        self._checked_request = None
         self.public_ui = None
         self.click_reads = 0
         self.outer_failure = None
+        # A tab can finish unrelated work during verification of its anchor.
+        # Bind this separately from expiry, source stops and transport failures.
+        self.dispatched = None
         self.main, self.error, self.block = None, None, None
         self.closed = False
         self.seen = set()
@@ -249,6 +283,14 @@ class VerifiedWindow:
         if self._conn:
             self._conn.close()
         extra=dict(public_ui=self.public_ui,click_reads=self.click_reads) if self.public_ui else {}
+        if self.public_ui in RENDERERS:
+            extra['render']=dict(self.render)
+        if self.public_ui==CURRENT:
+            extra.update(phase=self.phase,reader_status=self.last_observation)
+        if self.public_ui in TYPED:
+            extra['list_read']=dict(self.list_read)
+        if self.inspection is not None:
+            extra['inspection']=self.inspection
         return dict(**extra,version=VERSION, calls=self.count, body_bytes=self.size,
                     filtered=self.filtered, skipped=self.skipped, error=self.error, denied=self.block,
                     tls_verify_code=self.outer_failure,
@@ -270,7 +312,21 @@ class VerifiedWindow:
         return self._conn
 
     def read(self, req, preflight=False):
+        require(self.public_ui!=OBSERVE or self.op=='open' and req.method=='GET',
+                'observation cannot transmit a click')
         p = urlsplit(req.url)
+        exact=self.public_ui in TYPED and req.method=='POST'
+        if exact:
+            require(self.click_reads==1 and not self.list_read['post_sent']
+                    and public_click(req,self.tab,self.url,self.op,self.public_ui) is None
+                    and ((preflight and not self.list_read['options_sent']) or
+                         (not preflight and self.list_read['allowed'] and self._checked_request is req)),
+                    'unapproved preflight or different browser request')
+        if self.public_ui in RENDERERS and self.op!='open' and not exact:
+            from .review_render import static_request
+            require(static_request(req,self.tab,self.url,self.op,self.public_ui==CURRENT,anonymous_rebuild=True) and self.render['static_attempted']<2,
+                    'unapproved resource')
+            self.render['static_attempted']+=1
         conn = self.connection(p.hostname)
         sock = conn.sock
         protocol = TLS.get(sock.version())
@@ -281,6 +337,10 @@ class VerifiedWindow:
                    'User-Agent':req.headers['user-agent']}
         if req.headers.get('origin')=='https://'+ORIGIN:
             headers['Origin']='https://'+ORIGIN
+        if self.public_ui==CURRENT and self.op!='open' and not exact:
+            # Use a fresh anonymous transport, not the browser's header set.
+            # Never send ambient Origin, cookies, referrer or a caller's Accept.
+            headers={'Accept-Encoding':'gzip', 'Accept':'*/*', 'User-Agent':req.headers['user-agent']}
         sock.settimeout(self.remaining())
         payload=None
         if req.method=='POST':
@@ -295,18 +355,28 @@ class VerifiedWindow:
             require(req.method=='GET','unexpected method')
         cross=req.method=='POST' and p.netloc!=ORIGIN
         if preflight:
-            require(cross and self.public_ui==PUBLIC_LIST,'invalid preflight')
+            require(cross and self.public_ui in (PUBLIC_LIST,*TYPED),'invalid preflight')
             headers={'Origin':'https://'+ORIGIN, 'Access-Control-Request-Method':'POST',
                      'Access-Control-Request-Headers':'content-type','User-Agent':headers['User-Agent']}
             payload=None
+        self.remaining()
+        if exact:
+            self.list_read['options_sent' if preflight else 'post_sent']=True
+        require(not {h.lower() for h in headers} & {'cookie','authorization','proxy-authorization','x-api-key'},
+                'credentials cannot be forwarded')
         conn.request('OPTIONS' if preflight else req.method,
                      p.path+('?' + p.query if p.query else ''),body=payload,headers=headers)
         sock.settimeout(self.remaining())
         response = conn.getresponse()
         status = response.status
+        if exact:
+            self.list_read['options_status' if preflight else 'post_status']=status
         if status in policy.ACCESS_HTTP or status in (407,451):
             self.block = status
             raise ValueError('restricted')
+        if exact and status in (401,403,405,407,429,451):
+            self.block=status
+            raise ValueError('access restricted')
         require(200<=status<300 and not response.getheader('Location')
                 and not response.getheader('Content-Disposition'), 'unexpected public response')
         remaining = self.cap-self.size
@@ -335,6 +405,9 @@ class VerifiedWindow:
                     'unverified compressed body')
         if req.resource_type=='document':
             require(status==200 and response.headers.get_content_type()=='text/html','unexpected document')
+            if self.public_ui==CURRENT and self.op=='open':
+                from .review_assets import stamp
+                self.tab._sani_stamp=(self.url,stamp(body))
             self.main = dict(protocol=protocol, origin_sha256=fp(self.url),
                  issuer_sha256=fp(cert.get('issuer')), peer_sha256=peer,
                  expires=cert.get('notAfter'), document_sha256=hashlib.sha256(body).hexdigest())
@@ -347,23 +420,94 @@ class VerifiedWindow:
         if cross:
             allow={k.lower():v for k,v in response.getheaders() if k.lower().startswith('access-control-')}
             if (len(response.headers.get_all('Access-Control-Allow-Origin',[]))!=1
-                    or not cors_read(allow,preflight) or preflight and body):
+                    or not cors_read(allow,preflight,anonymous=exact)
+                    or preflight and body and not (exact and bytes(body).strip() in (b'',b'OK'))
+                    or exact and preflight and any(len(response.headers.get_all(k,[]))!=1 for k in
+                            ('Access-Control-Allow-Methods','Access-Control-Allow-Headers'))):
                 self.error='cors_not_permitted'
                 raise ValueError('public permission missing')
+        if exact and preflight:
+            self._checked_request=req
+            self.list_read['allowed']=True
+        elif exact:
+            require(response.headers.get_content_type() in ('application/json','text/plain')
+                    and bytes(body).lstrip().startswith((b'{',b'[')), 'not a public data response')
+            if self.public_ui in RENDERERS:
+                from .review_render import classify
+                result=classify(body,self.url.rsplit('/',1)[-1])
+                self.render.update(result)
+                if result['payload']=='restriction':
+                    self.block='restricted_response'
+                    raise ValueError('restricted public result')
+                require(result['payload'] not in ('invalid','foreign'), 'unverified list response')
+                if self.public_ui==CURRENT and result['payload']=='collection':
+                    from .review_candidates import project
+                    from .review_text import matches
+                    self.punctuation=matches(body,result['collection_items'])
+                    self.candidates=project(body,self.url.rsplit('/',1)[-1],result['collection_items'])
+            self.list_read['accepted']=True
+        elif self.public_ui in RENDERERS and self.op!='open' and not preflight:
+            from .review_render import valid_static_response
+            require(valid_static_response(req.resource_type,response.headers.get_content_type(),body),
+                    'unexpected asset response')
+            self.render['static_received']+=1
         return status,safe,bytes(body)
 
     def handle(self, route):
         req=route.request
+        # The control is rechecked before invoke() commits the dispatch stamp.
+        # Nothing observed here can be sent or charged to the future action.
+        # In particular an old image cannot set self.error on the next click.
+        if self.dispatched is not None and not self.dispatched():
+            kind=req.resource_type if req.resource_type in ('image','script','font','stylesheet') else 'other'
+            key='before_dispatch_'+kind
+            self.skipped[key]=self.skipped.get(key,0)+1
+            self.filtered+=1
+            return route.abort()
         try:
             self.remaining()
+            if self.public_ui==OBSERVE and self.op!='open':
+                # This separate action has no transport. Ask the visible page
+                # for its read shape without transmitting anything at all.
+                code='offline_click'
+                if req.method=='POST' and self.inspection is None:
+                    denied=public_click(req,self.tab,self.url,self.op,PUBLIC_LIST)
+                    code='observe_'+(denied or 'recognized')
+                    item={'gate':denied or 'recognized'}
+                    if denied in ('unsupported_fields','ambiguous_intent',None):
+                        from .review_shape import describe
+                        item['shape']=describe(req.post_data_buffer,self.url.rsplit('/',1)[-1])
+                        item['origin']='product' if urlsplit(req.url).netloc==ORIGIN else 'store_list'
+                    self.inspection=item
+                self.filtered+=1
+                self.skipped[code]=self.skipped.get(code,0)+1
+                return route.abort()
             if req.method=='POST' and self.public_ui in CLICK_POLICIES and self.op in ('more','expand'):
                 denied=public_click(req,self.tab,self.url,self.op,self.public_ui)
                 if denied or self.click_reads:
                     key='post_'+(denied or 'duplicate')
+                    if self.public_ui in TYPED and denied in ('review_keys','metadata_keys','range','client_version',
+                            'client_metadata','language','envelope','operation') and self.inspection is None:
+                        from .review_shape import describe
+                        self.inspection=dict(gate=denied,shape=describe(
+                            req.post_data_buffer,self.url.rsplit('/',1)[-1]))
                     self.filtered+=1
                     self.skipped[key]=self.skipped.get(key,0)+1
                     return route.abort()
-            elif not public_resource(req,self.tab,self.url,self.op):
+            elif self.public_ui in RENDERERS and self.op!='open' and not req.is_navigation_request():
+                from .review_render import static_request
+                if self.render['static_attempted']>=2 or not static_request(req,self.tab,self.url,self.op,self.public_ui==CURRENT,anonymous_rebuild=True):
+                    key='other'
+                    if req.resource_type in ('script','stylesheet','image','xhr','fetch','font'):
+                        key=req.resource_type
+                    if self.public_ui==CURRENT and key in ('script','stylesheet'):
+                        from .review_render import asset_reason
+                        key+='_'+asset_reason(req,self.tab,self.url,self.op,self.render['static_attempted']>=2)
+                    self.filtered+=1
+                    self.skipped[key]=self.skipped.get(key,0)+1
+                    return route.abort()
+            elif (self.public_ui==ENVELOPE and self.op!='open' and not req.is_navigation_request()
+                  or not public_resource(req,self.tab,self.url,self.op)):
                 # An embedded frame is never loaded or used as evidence. Only an
                 # attempted top-level navigation, popup, redirect or ambiguous
                 # main-frame request invalidates the approved document itself.
@@ -397,7 +541,10 @@ class VerifiedWindow:
                     self.count+=1
             status,headers,data=self.read(req)
             self.remaining()
-            return route.fulfill(status=status,headers=headers,body=data)
+            result=route.fulfill(status=status,headers=headers,body=data)
+            if self.public_ui in RENDERERS and req.method=='POST':
+                self.render['delivered']=True
+            return result
         except Exception as exc:
             if not self.block and not self.error:
                 if isinstance(exc,ssl.SSLCertVerificationError):
@@ -485,6 +632,12 @@ def check_proof(m, control):
 
 def check_receipt(row, transport, ui=None):
     v=transport.get('system_https')
+    if ui in TYPED:
+        require(v is not None and envelope.valid_receipt(v,row['task']['page_action'],row['status']),
+                'invalid public list transfer')
+    if ui==OBSERVE and row['task']['page_action']!='open':
+        require(v and v['calls']==v['body_bytes']==v['click_reads']==0,
+                'unexpected diagnostic transfer')
     if ui is not None:
         require(ui in CLICK_POLICIES and 'system_https' in transport['host'] and v and v.get('public_ui')==ui
                 and type(v.get('click_reads')) is int and 0<=v['click_reads']<=min(1,v['calls'])

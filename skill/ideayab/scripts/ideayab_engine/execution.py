@@ -80,6 +80,14 @@ def verify_page_target(batch,task):
 
 
 def target_matches(plan,t):
+    if plan.get('public_profile_targets'):
+        return not t.get('follow_up') and any(
+            t.get('provider')==d['store'] and t.get('package')==d['package']
+            and t.get('listing_id')==d['store']+':'+d['package']
+            and ((t.get('stage')=='profile' and not t.get('page_action')) or
+                 (t.get('stage')=='review' and t.get('page_action') in ('open','more','expand')
+                  and t.get('target_url')==d['url']))
+            for d in plan['public_profile_targets'])
     d=plan.get('public_technical_target')
     if not d:return True
     return (t['provider']==d['store'] and t.get('package')==d['package']

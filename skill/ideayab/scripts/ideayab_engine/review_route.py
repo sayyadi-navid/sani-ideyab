@@ -21,24 +21,24 @@ PROTOCOLS = ('TLS 1.2', 'TLS 1.3')
 IDENTITY = re.compile(r'[a-zA-Z0-9._-]{1,80}')
 
 
-def policy(mode, host, slots, exclude=(), binding=None):
+def policy(mode, host, slots, exclude=(), binding=None, *, prior_ui=None):
     require(type(exclude) in (tuple,list) and len(exclude)<=5000
             and all(isinstance(v,str) and len(v)<=300 and
                     re.fullmatch(r'(bazaar|myket):[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+',v)
                     for v in exclude) and len(exclude)==len(set(exclude)),
             'use one store:package exclusion per quarantined product')
-    require(mode in ('auto', 'local', 'handoff','system','system-ui','system-list','verified') and type(slots) is int and 1 <= slots <= 16,
+    require(mode in ('auto', 'local', 'handoff','system','system-ui','system-list','system-reviews','verified') and type(slots) is int and 1 <= slots <= 16,
             'invalid browser policy')
     require((host is None or isinstance(host, str) and IDENTITY.fullmatch(host))
             and (mode != 'handoff' or host) and (mode != 'local' or host is None),
             'provide a trusted host identity for handoff')
     extras={}
-    if mode in ('system','system-ui','system-list','verified'):
+    if mode in ('system','system-ui','system-list','system-reviews','verified'):
         from .system_browser import WIRE,VERSION as TRANSPORT
         require(host is None and isinstance(binding,str) and re.fullmatch('[0-9a-f]{64}',binding),
                 'verified local renderer required')
         extras=dict(browser_sha256=binding)
-        if mode in ('system','system-ui','system-list'):
+        if mode in ('system','system-ui','system-list','system-reviews'):
             extras.update(transport=TRANSPORT,wire_limits=dict(WIRE))
             if mode=='system-ui':
                 from .system_browser import PUBLIC_UI
@@ -46,6 +46,11 @@ def policy(mode, host, slots, exclude=(), binding=None):
             if mode=='system-list':
                 from .system_browser import PUBLIC_LIST
                 extras['public_ui']=PUBLIC_LIST
+            if mode=='system-reviews':
+                from .review_envelope import RENDER, CURRENT, disclosure
+                from copy import deepcopy
+                ui=RENDER if prior_ui==RENDER else CURRENT
+                extras.update(public_ui=ui, public_metadata=deepcopy(disclosure(ui)))
     else:
         require(binding is None,'unapproved binding')
     return dict(**extras,schema=VERSION, mode=mode, host=host, slots=slots, control=dict(CONTROL), exclude=sorted(exclude),
@@ -78,13 +83,15 @@ def estimate(spec, store, tasks=None, history=(), profiles=None, route=None):
     units = 2 if store == 'bazaar' else 1
     minimum = sum(1 + int(t['page_action']=='open' and store=='bazaar') for t in tasks) if actual else n * units
     forecast = rc.forecast(history, tasks, store) if actual else None
+    from .review_depth import scenarios
+    ranges=scenarios(cap,store,n,[t.get('offset',0) for t in (tasks or [])],history)
     return dict(basis='eligible_queue' if actual else 'if_every_candidate_needs_a_fresh_tab',
                 candidates=n, minimum_store_actions=minimum, diagnostic_actions=int(bool(n) and not origin(route,store)),
                 tls_check='charged_origin' if origin(route,store) else 'separate_control',
                 available_after_probe=cap, shortfall=max(0, minimum-cap['requests']),
                 whole_first_pass_fits_count=minimum<=cap['requests'],
                 possible_fresh_pairs=cap['requests']//units, depth='unknown',
-                end_guaranteed=False, cost_by_operation=forecast, automatic_increase=False)
+                end_guaranteed=False, cost_by_operation=forecast, depth_scenarios=ranges, automatic_increase=False)
 
 
 def excluded(s, queue, store):
@@ -158,7 +165,7 @@ def amendment(parent, queue, store, ids, previous):
     doc=wire['document']
     at=rc.instant(t['issued'])
     end=rc.instant(t['deadline'])
-    require(route['mode'] in ('system','system-ui','system-list') and store=='bazaar' and ids
+    require(route['mode'] in ('system','system-ui','system-list','system-reviews') and store=='bazaar' and ids
             and 'amendment' not in t and t['schema']==VERSION
             and t['control']==CONTROL and t['provider']=='local' and t['host'] is None
             and t['parent']==parent['approval_sha256'] and t['queue']==queue
@@ -339,7 +346,7 @@ def validate_proof(proof, parent, queue, store, ids, kind, fresh=False):
     select(route,kind=='handoff')
     if route.get('browser_sha256'):
         require(kind=='local' and proof['host_sha256']==route['browser_sha256'],'changed renderer')
-    if route['mode'] in ('system','system-ui','system-list'):
+    if route['mode'] in ('system','system-ui','system-list','system-reviews'):
         from .system_browser import check_proof
         check_proof(m,CONTROL)
     else:
@@ -405,7 +412,7 @@ def handoff_proof(root, parent, queue, store, ids, report):
 def choose(route, capabilities, queue, slots):
     """Select before reserving, from explicit, current, local host signals only."""
     from . import portable
-    if route['mode'] in ('local','verified','system','system-ui','system-list'):
+    if route['mode'] in ('local','verified','system','system-ui','system-list','system-reviews'):
         return 'local'
     if capabilities and route['host']:
         now=rc.utc()
@@ -471,14 +478,18 @@ def report_status(root, receipt):
                     probe='unverified'
         rows=[r for r in history if r['task']['provider']==store]
         roots=[r for r in rows if r['task']['stage']=='profile' and r.get('public_window')]
-        steps=[r for r in rows if r['task'].get('page_action')]
+        from .system_browser import OBSERVE, TYPED
+        def transfer(r):
+            return (((r.get('runtime') or {}).get('transport') or {}).get('system_https') or {})
+        actions=[r for r in rows if r['task'].get('page_action')]
+        steps=[r for r in actions if transfer(r).get('public_ui')!=OBSERVE]
         unknown=sum(r['status']=='interrupted_unknown' for r in steps)
         excluded=set((receipt['delivery_policy'].get('routes') or {}).get('exclude',[]))
         held=[r['task']['listing_id'] for r in roots if store+':'+r['task']['package'] in excluded]
         ended={r['task']['listing_id'] for r in steps if r['status']=='ok'
                and (r.get('public_window') or {}).get('state')=='explicit_end'
                and not r['public_window'].get('continuity_gap') and not r.get('public_overflow')
-               and r['task']['page_action']=='more'}
+               and r['task']['page_action'] in ('more','expand')}
         restricted=store in receipt.get('blocked_providers',[])
         first_error=next((r.get('observed_error') or
             ((r.get('runtime') or {}).get('transport') or {}).get('document',{}).get('failure')
@@ -512,6 +523,26 @@ def report_status(root, receipt):
                           if r['status']=='ok' and not r.get('public_overflow')),
             attempted_continuations=sum(r['task']['page_action']=='more' and bool(r.get('tool_calls_reported')) for r in steps),
             network_reads=sum((((r.get('runtime') or {}).get('transport') or {}).get('system_https') or {}).get('calls',0)
-                              for r in steps) if receipt['delivery_policy'].get('routes',{}).get('mode') in ('system','system-ui','system-list') else None,
+                              for r in steps) if receipt['delivery_policy'].get('routes',{}).get('mode') in ('system','system-ui','system-list','system-reviews') else None,
             complete_claim=False)
+        from .review_depth import summarize
+        detail=summarize(rows,store,receipt['delivery_policy'].get('resume'))
+        out[store].update(depth=detail,explicit_ends=detail['ends'])
+        traffic=[transfer(r) for r in actions if r['task']['page_action'] in ('more','expand')]
+        reads=[w['list_read'] for w in traffic if w.get('public_ui') in TYPED and w.get('list_read')]
+        measured=sum(w.get('public_ui')==OBSERVE for w in traffic)
+        if reads or measured:
+            from .review_candidates import pending_rows
+            out[store].update(response_candidates=len(pending_rows(steps)),
+                returned_items=sum(w.get('render',{}).get('collection_items',0) for w in traffic),
+                diagnostic_clicks=measured,
+                diagnostic_actions=len(actions)-len(steps),
+                diagnostic_wire_reads=sum(transfer(r).get('calls',0) for r in actions
+                                          if transfer(r).get('public_ui')==OBSERVE),
+                delivered_lists=sum(int(w.get('render',{}).get('delivered',False)) for w in traffic),
+                list_ui_errors=sum((r.get('runtime') or {}).get('outcome')=='ui_error'
+                    and transfer(r).get('list_read',{}).get('accepted',False) for r in steps),
+                list_preflights=sum(int(w['options_sent']) for w in reads),
+                list_posts=sum(int(w['post_sent']) for w in reads),
+                list_responses=sum(int(w['accepted']) for w in reads))
     return out

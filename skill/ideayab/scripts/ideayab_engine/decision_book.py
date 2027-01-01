@@ -171,8 +171,26 @@ def route_text(v):
         reason=f'از {fa(n)} اقدام تعاملی، {fa(v.get("failed",0))} اقدام به نتیجهٔ موفق نرسید.'
     if n and 'attempted_continuations' in v:
         reason+=f' از {fa(v["opens"])} اقدام برای باز کردن صفحه و {fa(v["attempted_continuations"])} تلاش برای ادامه، {fa(v["new_texts"])} متن کامل تازه ثبت شد.'
+    depth=v.get('depth',{})
+    flags=depth.get('reasons',{})
+    if flags.get('paired'):
+        reason+=f' در {fa(flags["paired"])} ردیف، متن پایان‌یافته با سه‌نقطه در صفحه و پاسخ عمومی یکسان بود.'
+    held=sum(flags.get(k,0) for k in ('clipped','ambiguous','expandable'))
+    if held:
+        reason+=f' برای {fa(held)} ردیف، کامل بودن متن احراز نشد. این موارد در شمار متن‌های کامل وارد نشدند.'
+    for branch in depth.get('listings',()):
+        if branch.get('alignment')=='aligned':
+            reason+=f' پس از تطبیق فهرست پیشین، {fa(branch["beyond_anchor"])} متن تازه فراتر از نقطهٔ قبلی ثبت شد.'
+        elif branch.get('alignment') not in (None,'new'):
+            reason+=' پیوستگی با نشست قبلی تأیید نشد. شمار این نوبت مستقل است.'
     if v.get('filtered_before_send'):
         reason+=f' در {fa(v["filtered_before_send"])} تلاش، روش درخواست با مجوز خواندن سازگار نبود و در همان میزبان متوقف شد. در این موارد پاسخی از فروشگاه برای ادامهٔ فهرست دریافت نشد.'
+    if v.get('list_preflights'):
+        reason+=f' مرورگر برای فهرست نظرها {fa(v["list_posts"])} درخواست ارسال کرد و {fa(v["list_responses"])} پاسخ قابل خواندن دریافت شد.'
+        if v.get('list_ui_errors'):
+            reason+=f' با وجود دریافت پاسخ، صفحه در {fa(v["list_ui_errors"])} مورد خطا نشان داد.'
+        if v.get('response_candidates'):
+            reason+=f' {fa(v["response_candidates"])} متن در پاسخ عمومی دیده شد که نمایش آن‌ها تأیید نشد. این متن‌ها جدا نگهداری شده‌اند و در تحلیل نیازها سهمی ندارند.'
     if v.get('no_control') or v.get('missing'):
         reason+=f' در {fa(v["no_control"])} صفحه دکمهٔ ادامه دیده نشد و در {fa(v["missing"])} صفحه بخش نظرها پیدا نشد.'
     return (reason+f' ادامهٔ موفق {fa(v["successful_continuations"])}، باز کردن متن بلند {fa(v.get("expands",0))}، '
@@ -303,6 +321,12 @@ def compile_book(receipt,model,ledger,files):
             if windows and missing+no_next==len(windows):
                 msg=(f'در {fa(missing)} صفحه بخش نظر پیدا نشد و در {fa(no_next)} صفحه کنترل عمومی برای ادامه دیده نشد. '
                      'این مشاهده به همان صفحه‌ها محدود است و پایان فهرست را اثبات نمی‌کند.')
+        if store=='myket':
+            public=[v for v in ledger.get('public_surfaces',{}).values() if v['store']==store]
+            hints=sum(bool(x['buttons'] or x['links']) for x in public)
+            unclear=sum(bool(x['disabled'] or x['unsupported']) for x in public)
+            if public:
+                msg+=f' در وب مایکت برای {fa(hints)} صفحه دکمه یا پیوند قابل تشخیص و برای {fa(unclear)} صفحه کنترل غیرفعال یا نامشخص دیدیم. این بررسی دربارهٔ نسخهٔ موبایل نتیجه‌ای نمی‌دهد.'
         b.card(label+'  |  ادامهٔ نظرها',msg,'teal')
         brief.append(label+'  •  '+msg)
     if len(b.current['blocks'])==0:b.card('پوشش نامعلوم','در این نوبت صفحهٔ قابل بررسی ثبت نشده است.')

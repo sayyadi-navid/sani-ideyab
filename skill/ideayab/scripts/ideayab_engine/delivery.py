@@ -25,8 +25,11 @@ def commands(sub):
             p.add_argument('config')
         if name=='sani-plan':
             p.add_argument('--output',required=True,help='New prepared config outside the workspace')
+            p.add_argument('--review-depth',type=int,help='Model public Bazaar continuations per product for the initial approval, not an item cutoff')
+            p.add_argument('--resume-from',help='Verified prior market-report.json for a new, charged exact-prefix check')
+            p.add_argument('--expect-prior',help='Trusted prior receipt digest (never a grant)')
             p.add_argument('--review-budget',help='Optional named-store public campaign limits')
-            p.add_argument('--review-route',choices=('auto','local','handoff','system','system-ui','system-list','verified'),default='auto')
+            p.add_argument('--review-route',choices=('auto','local','handoff','system','system-ui','system-list','system-reviews','verified'),default='auto')
             p.add_argument('--review-browser',help='Trusted installed browser path or auto for a bound local route')
             p.add_argument('--review-host',help='Approved non-secret host identifier for evidence handoff')
             p.add_argument('--review-exclude',action='append',default=[],metavar='STORE:PACKAGE',
@@ -78,7 +81,7 @@ def contract(cfg, p):
     require(p['native'] and p.get('page_contract') and 'public_technical_target' not in p
             and not p['budget']['retry_reserve'] and p['budget_mode']=='adaptive',
             'requires native public research, adaptive budgeting and no retries')
-    require(type(d) is dict and set(d)=={'version','build','config_sha256','case','nonce','issued_at',
+    require(type(d) is dict and set(d)-{'resume'}=={'version','build','config_sha256','case','nonce','issued_at',
             'expires_at','reviews','report','eligibility','maximum','routes'} and
             d['version']==VERSION and d['build']==[__version__,BUILD] and
             d['config_sha256']==fp({k:v for k,v in cfg.items() if k!='delivery'})
@@ -89,9 +92,16 @@ def contract(cfg, p):
     require(all(p['budget']['per_provider'].get(k,0) for k in d['reviews'])
             and d['maximum']==total(p['budget'],d['reviews']), 'budget or store drift')
     r=d['routes']
-    require(r==routes.policy(r['mode'],r['host'],r['slots'],r['exclude'],r.get('browser_sha256')), 'route policy drift')
-    if r['mode'] in ('system','system-ui','system-list'):
+    require(r==routes.policy(r['mode'],r['host'],r['slots'],r['exclude'],r.get('browser_sha256'),
+                              prior_ui=r.get('public_ui')), 'route policy drift')
+    if p.get('public_profile_targets'):
+        require(not any(x['store']+':'+x['package'] in r['exclude'] for x in p['public_profile_targets']),
+                'explicit cohort contains excluded product')
+    if r['mode'] in ('system','system-ui','system-list','system-reviews'):
         require(set(d['reviews'])=={'bazaar'},'system browser covers only public Bazaar review UI')
+    if 'resume' in d:
+        from .review_depth import check_resume
+        check_resume(d,p.get('public_profile_targets') or [])
     for store,spec in d['reviews'].items():
         limits(store,routes.available(spec,store,r))
     return deepcopy(d)
@@ -128,7 +138,23 @@ def prepare(args,root,load):
             stages={'discovery':n,'profile':n},
             per_provider={'bazaar':n,'myket':n})
         preview=engine.plan(cfg)
+    from . import review_depth as depth
+    scenario=getattr(args,'review_depth',None)
+    source=getattr(args,'resume_from',None)
+    digest=getattr(args,'expect_prior',None)
+    prior=None
+    if source is not None or digest is not None:
+        require(source and digest and cfg['intake']['dataset']=='real','new study needs a prior source and digest')
+        prior=depth.anchors(load(source),digest,preview.get('public_profile_targets') or [])
     reserve=load(args.review_budget) if args.review_budget else {}
+    advisory={}
+    if scenario is not None:
+        require(not args.review_budget,'use an explicit envelope or a depth scenario, never both')
+        n=min(preview['budget']['per_provider'].get('bazaar',0),preview['budget']['stages'].get('profile',0))
+        if preview.get('public_profile_targets'):
+            n=min(n,sum(t['store']=='bazaar' for t in preview['public_profile_targets']))
+        advisory=depth.propose(n,scenario,prior=prior)
+        reserve={'bazaar':advisory['reserve']}
     require(type(reserve) is dict,'review budget must map stores to limits')
     at=rc.utc()
     mode=args.review_route
@@ -136,7 +162,7 @@ def prepare(args,root,load):
     if reserve and not args.review_host and mode=='auto' and (args.review_browser or cfg['intake']['dataset']=='real'):
         from .system_browser import recommend
         mode=recommend() if set(reserve)=={'bazaar'} else 'verified'
-    if mode in ('system','system-ui','system-list','verified'):
+    if mode in ('system','system-ui','system-list','system-reviews','verified'):
         from . import system_browser, review_supervisor
         require(reserve and not args.review_host,'explicit local route only')
         with review_supervisor.local_browser(args.review_browser or 'auto') as host:
@@ -148,9 +174,11 @@ def prepare(args,root,load):
         expires_at=(at+timedelta(seconds=args.valid_for)).isoformat(),
         reviews=reserve,report=style, eligibility='verified_direct_or_substitute_in_same_case',
         maximum=total(preview['budget'],reserve))
+    if prior:
+        cfg['delivery']['resume']=prior
     plan=engine.plan(cfg)
     io.publish(path,reports.product.encoded(cfg))
-    return dict(prepared=str(path),plan=plan,approval_sha256=plan['approval_sha256'],
+    return dict(review_sizing=advisory,prepared=str(path),plan=plan,approval_sha256=plan['approval_sha256'],
                 maximum=plan['delivery']['maximum'],network_calls=0,grants_authority=False,
                 routes=routing,review_estimate={k:routes.estimate(v,k,route=routing,profiles=min(
                     preview['budget']['per_provider'][k],preview['budget']['stages']['profile']))
@@ -317,11 +345,11 @@ def review(args,root,cfg,load):
               owner_choices=0,approval_sha256=args.approve_plan,automatic_replay=False)
     renewal=getattr(args,'approve_control_renewal',None)
     if renewal is not None:
-        require(ids and routing['mode'] in ('system','system-ui','system-list') and not args.review_preview and not args.start_handoff
+        require(ids and routing['mode'] in ('system','system-ui','system-list','system-reviews') and not args.review_preview and not args.start_handoff
                 and not args.host_proof and not args.host_capabilities and
                 routes.amendment_for(root,parent,q,store,ids)['approval_sha256']==renewal,
                 'explicit control amendment approval required')
-    if args.review_preview and ids and routing['mode'] in ('system','system-ui','system-list') and routes._paths(root,args.approve_plan,store)[0].exists():
+    if args.review_preview and ids and routing['mode'] in ('system','system-ui','system-list','system-reviews') and routes._paths(root,args.approve_plan,store)[0].exists():
         meta['control_spent']=True
         try:
             amendment=routes.amendment_for(root,parent,q,store,ids)

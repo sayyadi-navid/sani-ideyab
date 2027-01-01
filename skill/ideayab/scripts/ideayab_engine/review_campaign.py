@@ -354,7 +354,9 @@ def progress(s):
             after[key]=max(0,rem[key]-hold[key])
         for key,value in hold['resources'].items():
             after['resources'][key]=max(0,rem['resources'][key]-value)
+    from .review_depth import guide
     cost=forecast(s['receipts'],queue,p['selection']['providers'][0])
+    cost['capacity']=guide(after,queue,s['receipts'],p['selection']['providers'][0])
     extra={}
     if c.get('runtime'):
         from . import review_runtime as rr

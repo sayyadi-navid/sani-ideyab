@@ -1,25 +1,17 @@
-# سانی ۱٫۱۱٫۱۰ | Sani 1.11.10
+# سانی ۱٫۱۱٫۱۱ | Sani 1.11.11
 
-## از مشاهدهٔ صفحه تا تصمیم محصول
+## از برآورد هزینه تا ارزیابی شواهد
 
-- مسیر مرورگر و هزینهٔ بررسی اتصال داخل طرح پژوهش نمایش داده می‌شوند. دریافت نظرهای تازه، باز شدن صفحه و پایان فهرست را در گزارش جداگانه ببینید.
+برای هر برنامه مسیر دسترسی به نظرها را ببینید و بر اساس حجم فهرست، زمان و هزینهٔ مطالعه را برآورد کنید. سانی متن نمایان را با پاسخ همان صفحه می‌سنجد و گزیده‌ها را از متن کامل جدا می‌کند. گزارش نشان می‌دهد چه زمانی نظر تازه‌ای خوانده شد و در کدام فهرست، پایان ثبت شد.
 
-- از فهرست PDF به خلاصهٔ مدیریتی، کشف محصول، نیازمندی‌ها و امکان‌سنجی فنی بروید. هر چهار بخش به یک مجموعه شواهد و تصمیم متصل‌اند.
-- ببینید کدام جست‌وجوها برنامهٔ تازه پیدا کردند. ادعای ناشر، نیاز مخاطب هدف و نظر مخالف را با مراجعه به متن اصلی مقایسه کنید.
-- برای هر قابلیت، رفتار عادی، خطا، حالت مرزی و روش بازیابی را مرور کنید. راه‌حل فنی را با گزینهٔ جایگزین، هزینهٔ انتخاب و معیار آزمون بسنجید.
+در مطالعهٔ بعدی، تطبیق صفحه‌ها و ترتیب ردیف‌ها به شما کمک می‌کند افزوده‌های پس از آخرین نقطهٔ معتبر را تشخیص دهید. در یک گزارش فارسی از خلاصهٔ مدیریتی به تحلیل رقابت، نیازمندی‌ها و ارزیابی فنی بروید و مبنای هر تصمیم را بخوانید.
 
-[دریافت اسکیل برای Codex](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.10/sani-ideyab-v1.11.10-skill.zip) · [نصب روی ویندوز و لینوکس](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.10/docs/quickstart.fa.md)
+[دریافت اسکیل برای Codex](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.11/sani-ideyab-v1.11.11-skill.zip) · [نصب روی ویندوز و لینوکس](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.11/docs/quickstart.fa.md)
 
-اسکیل `ideayab` را در گفت‌وگویی تازه انتخاب کنید. پیش از شروع پژوهش، شناسهٔ ساخت `10ROUTES` را بررسی کنید.
+## Plan review depth and trace product decisions
 
-## From a verified page to a product decision
+Compare the time, data and actions needed for different list depths. Follow each product through the visible review controls, compare displayed text with the same page’s response and distinguish new text from list completion.
 
-- Preview the approved route and public HTTPS control. Follow the same browser session from the first page to new review text and a documented end.
+A newly authorized study can match previously observed pages and identify additions beyond the verified position. Explore the executive brief, discovery, requirements and technical feasibility in a single linked report.
 
-- Navigate four linked chapters in one illustrated Persian PDF. The executive brief, product discovery, PRD and engineering brief share the same evidence and decisions.
-- Check which searches added new listings. Follow publisher claims, audience-specific signals and counterevidence back to their sources.
-- Compare implementation options, acceptance cases, dependencies, recovery paths and proposed quality checks for each feature.
-
-[Download the Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.10/sani-ideyab-v1.11.10-skill.zip) · [Windows and Linux setup](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.10/docs/quickstart.md)
-
-Select the `ideayab` Skill in a fresh conversation and verify build `10ROUTES` before starting a new study.
+[Download the Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.11/sani-ideyab-v1.11.11-skill.zip) · [Windows and Linux setup](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.11/docs/quickstart.md)

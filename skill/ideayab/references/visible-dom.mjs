@@ -1,4 +1,4 @@
-// Sani 1.11.10. Trusted visible DOM host transcription.
+// Sani 1.11.11. Trusted visible DOM host transcription.
 // One prior market-host-next reservation is mandatory. This module never opens a
 // browser, switches tabs, infers a URL, logs in, calls a service or clicks.
 // The operator performs ONE permitted action and checks the live UI for a
@@ -15,9 +15,6 @@ export async function readVisible(tab,store){
        main.querySelectorAll(sel).length!==1||main.querySelectorAll('h1').length!==1||
        /captcha|verify you are human|too many requests|access denied|من ربات نیستم/i.test(document.body.innerText))throw Error('stop: invalid or restricted page')
     const g=main.querySelector(sel)
-    if(/خطا در دریافت/.test(document.body.innerText)&&
-       !Array.from(g.querySelectorAll('[role="alert"]')).some(x=>x.clientHeight&&/خطا در دریافت/.test(x.innerText)))
-       throw Error('unattributed error')
     const reviewObject=e=>bz||!e.closest('.review-summary-wrapper')
     const arts=Array.from(g.querySelectorAll(bz?'article':'.comment-wrapper>.comment-box')).filter(reviewObject)
     const visible=x=>!!(x.clientHeight&&x.clientWidth)
@@ -42,6 +39,24 @@ export async function readVisible(tab,store){
                     /(?:^|\s)(?:excerpt|truncated|preview|short-text)(?:\s|$)/.test(p.className)
       return [p.innerText.trim(),star||null,date||null,a.getAttribute('data-app-version'),a.getAttribute('data-review-id'),clipped]
     })
+    // Review prose can quote the service. Attribute each matching phrase
+    // after validating the rows. No page is rewritten and all source-level
+    // restriction checks stay in effect, including the independent guard.
+    const errors=x=>(x.innerText.match(/خطا در دریافت/g)||[]).length
+    const total=errors(document.body)
+    if(total){
+      let explained=0
+      for(const a of arts){
+        const p=a.querySelector(':scope>p')
+        if(!p.childElementCount && !p.closest('[role="alert"],[role="status"],[aria-live],[role="button"],button'))
+          explained+=errors(p)
+      }
+      for(const a of g.querySelectorAll('[role="alert"]')){
+        if(!visible(a)||a.closest('article,.comment-box')||a.querySelector('[role="alert"],article,.comment-box'))continue
+        explained+=errors(a)
+      }
+      if(explained!==total)throw Error('unattributed error')
+    }
     const buttons=Array.from(g.querySelectorAll('button,a,[role="button"],summary,input')).filter(reviewObject).filter(visible).map(b=>{
       const owner=b.closest('article,.comment-box')
       if(owner&&arts.indexOf(owner)<0)throw Error('other context')
@@ -51,7 +66,16 @@ export async function readVisible(tab,store){
     const headings=Array.from(main.querySelectorAll('h1,h2,h3,h4,[role="heading"]'))
     const idx=headings.findIndex(h=>h.closest('#reviews'))
     const after=bz?(idx>=0?headings[idx+1]?.innerText:null):g.nextElementSibling?.innerText.split('\n')[0]
-    return [main.querySelector('h1').innerText,main.innerText.match(bz?/نسخه[^\n]+/:/نسخه [۰-۹.]+/)?.[0],
+    const title=main.querySelector('h1')
+    // Prefer the version linked to this product heading. Presentation may
+    // place price badges on that same line or in a separate flex box.
+    const tags=bz?title.parentElement.querySelectorAll(':scope > [class$="__tags"] > a[href="#app-changelog"]'):[]
+    if(tags.length>1 || tags.length && (
+         !tags[0].getClientRects().length || tags[0].closest('[hidden],[aria-hidden=true],article,aside')
+         || tags[0].innerText.trim()!==tags[0].textContent.trim()
+         || !tags[0].innerText.trim().startsWith('نسخه ')))throw Error('ambiguous version')
+    const version=tags.length?tags[0].innerText.trim():main.innerText.match(bz?/نسخه[^\n]+/:/نسخه [۰-۹.]+/)?.[0]
+    return [title.innerText,version,
       g.querySelector(bz?'#app-reviews-heading':'.rating-title').innerText.trim(),after,buttons,rows,
       g.querySelectorAll('[aria-busy="true"],[role="alert"],progress').length,
       Array.from(g.querySelectorAll('[role="status"]')).filter(reviewObject).map(s=>s.innerText)]
