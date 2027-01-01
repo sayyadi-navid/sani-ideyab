@@ -111,6 +111,12 @@ def requirement(b,spec,ids,trace,m,axes):
     for i,c in enumerate(spec['cases'],1):
         b.card(kinds[c['kind']]+'  •  معیار '+fa(i),
                'پیش‌شرط  •  '+c['given']+'  |  اقدام  •  '+c['when']+'  |  انتظار  •  '+c['then'],'teal')
+    if spec.get('ai_option'):
+        option=spec['ai_option']
+        b.card('فرضیهٔ استفاده از هوش مصنوعی',option['hypothesis'])
+        b.card('راه ساده‌تر برای مقایسه',option['baseline'])
+        b.card('خطر و روش سنجش',option['risk']+'  •  '+option['comparison'])
+        b.card('شرط کنار گذاشتن این گزینه',option['stop'],'warm')
     b.card('جامعه و شاخص آزمون',spec['population']+'  •  '+spec['measure'])
     b.card('آستانهٔ پیشنهادی',spec['threshold'])
     b.card('شرط عبور از این مرحله',spec['release_gate'],'warm')
@@ -121,6 +127,8 @@ def engineering(b,study,items,ids,anchors):
               'راه‌حل‌ها و آستانه‌های این بخش پیشنهاد مهندسی‌اند. نتیجهٔ پیاده‌سازی و اندازه‌گیری باید جداگانه ثبت شود.','think')
     mark(b,4)
     system=study.get('system',{})
+    if system and 'data_model' not in system:
+        b.card('پرسش باز مهندسی','این طرح، ساختار و چرخهٔ عمر داده را مشخص نمی‌کند. برای هر ورودی، منبع، مجوز نگهداری و رفتار هنگام شکست را پیش از برآورد تعیین کنید.','warm')
     if not system:
         b.card('فاصله تا تصمیم فنی','گزینه‌های معماری و قیود محیط اجرا در این پرونده تعیین نشده‌اند. پیش از برآورد، مسیر اصلی و ریسک خطا را با یک نمونهٔ کوچک بسنجید.','warm')
     for key,label in [('boundary','مرز سامانه و اجزای اصلی'),('data_model','داده‌ها، روابط و چرخهٔ عمر'),
@@ -139,9 +147,11 @@ def engineering(b,study,items,ids,anchors):
                         ('interface','قرارداد ورودی، خروجی و خطا'),('integrity','قاعدهٔ یکپارچگی داده'),
                         ('failure','خرابی و بازیابی'),('constraint','وابستگی تعیین‌کننده'),('verification','آزمون فنی')]:
             b.card(label,tech.get(k))
+        if tech and 'interface' not in tech:
+            b.card('پیش از پیاده‌سازی','قرارداد ورودی و خروجی و قاعدهٔ سازگاری داده هنوز تعیین نشده‌اند. خطاهای این مسیر را در نمونه‌ای جداگانه بررسی کنید.','warm')
         if not tech:b.card('ریسک نیازمند بررسی',row['risk'],'warm')
     if study.get('quality'):
-        b.section('معیارهای غیرعملکردی','چطور کیفیت راه‌حل را بسنجیم؟',
+        b.section('اعتبارسنجی راه‌حل' if study.get('validation_only') else 'معیارهای غیرعملکردی','چطور کیفیت راه‌حل را بسنجیم؟',
                   'برای هر معیار، شرایط آزمون و پیامد عبور نکردن از آستانه مشخص شده است.','concern')
         for check in study['quality']:
             b.card(check['attribute'],check['scope']+'  •  '+check['method'])

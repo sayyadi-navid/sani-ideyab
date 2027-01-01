@@ -23,8 +23,8 @@ def require(condition):
 
 if __name__ == "__main__":
     examples = Path(__file__).resolve().parents[1] / "skill" / "ideayab" / "examples"
-    require(version("ideayab-engine") == "1.11.8")
-    require(cli("--build-info") == {"product": "1.11.8", "build": "8DECISION"})
+    require(version("ideayab-engine") == "1.11.9")
+    require(cli("--build-info") == {"product": "1.11.9", "build": "9PRODUCT"})
     for locale, direction in (("fa", "rtl"), ("en", "ltr")):
         greeting = cli("sani-wizard", "--state", "welcome", "--locale", locale, "--text-only")
         require(greeting["dir"] == direction and greeting["state"] == "welcome")

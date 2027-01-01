@@ -69,7 +69,7 @@ def project(receipt,plan,model):
     overview=dict(objective=brief['objective'],consequence=brief['doubt'],go=read(checks,'success'))
     system=dict(boundary=brief['mvp'],security=eng['security'],privacy=eng['privacy'],
                 operations=eng['operations'],verify=eng['testing'],unknowns=texts(nodes['review']['quality']))
-    study=dict(specs=specs,quality=quality,system=system,brief=overview)
+    study=dict(specs=specs,quality=quality,system=system,brief=overview,validation_only=True)
     editorial=dict(alternative=brief['baseline'],rationale=brief['hypothesis'],question=brief['title'],
                    next_test=brief['decision'],stop=brief['pivot'],price_test=eco['channel'],
                    sequence=texts(x['name']+'، '+x['owner']+'، '+x['exit_gate'] for x in nodes['roadmap']),

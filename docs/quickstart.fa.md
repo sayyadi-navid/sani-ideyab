@@ -1,12 +1,12 @@
-# نصب و شروع سانی ۱٫۱۱٫۸
+# نصب و شروع سانی ۱٫۱۱٫۹
 
-[English](quickstart.md) · [راهنمای اسکیل](../skill/ideayab/INSTALL.md) · [همهٔ فایل‌ها](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.8)
+[English](quickstart.md) · [راهنمای اسکیل](../skill/ideayab/INSTALL.md) · [همهٔ فایل‌ها](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.9)
 
 برای کار در Codex به اسکیل مستقل و پایتون بومی ۳٫۱۰ تا ۳٫۱۴ نیاز دارید. در پروژه‌ای تازه و خصوصی شروع کنید. نصب و پرونده‌های قبلی را جدا نگه دارید.
 
 ## گزارش فارسی با یک تأیید
 
-اسکیل `ideayab` را در یک گفت‌وگوی تازه انتخاب کنید. مثلاً بگویید «نیازهای فروشگاه‌های کوچک برای انبارگردانی را بررسی کن. بودجه و زمان کل، شامل بررسی نظرها، را نشان بده. پس از تأیید، گزارش فارسی PDF و HTML سانی را تحویل بده.» سانی شواهد، گزینه‌های رقیب، پیشنهادها و معیار پذیرش را در [قالب پروندهٔ تصمیم](../skill/ideayab/references/delivery.md) می‌آورد.
+اسکیل `ideayab` را در یک گفت‌وگوی تازه انتخاب کنید. مثلاً بگویید «نیازهای فروشگاه‌های کوچک برای انبارگردانی را بررسی کن. بودجه و زمان کل، شامل بررسی نظرها، را نشان بده. پس از تأیید، یک گزارش جامع فارسی در قالب PDF بده. از خلاصهٔ مدیریتی و شواهد کشف محصول تا نیازمندی‌ها و امکان‌سنجی فنی را در چهار بخش مستقل بنویس. برای هر پیشنهاد، آزمون و معیار توقف تعیین کن.» سانی شواهد، گزینه‌های رقیب، پیشنهادها و معیار پذیرش را در [قالب پروندهٔ تصمیم](../skill/ideayab/references/delivery.md) می‌آورد.
 
 در محیط جداگانهٔ پروژه، با پایتونی که اسکیل را اجرا می‌کند، ابزار گزارش را نصب کنید. در صورت استفاده از محیط مرورگر، همان مفسر را انتخاب کنید. این فرمان را در محیط فعال اجرا کنید.
 
@@ -14,16 +14,16 @@
 python -m pip install --only-binary=:all: PyMuPDF==1.26.6
 ```
 
-برای اسکیل، از پوشهٔ نصب‌شده با همان پایتون و `python -I -B sani.py` شروع کنید. برای فرمان مستقل، Wheel را با `python -m pip install "./ideayab_engine-1.11.8-py3-none-any.whl[report]"` نصب کنید. محتوای آزمایشی را با پروندهٔ تازهٔ خود جایگزین کنید. وزیرمتن و تصویر سانی همراه بسته هستند. برای فونت اختصاصی، فایل معمولی و ضخیم دارای مجوز را از آغاز انتخاب کنید.
+برای اسکیل، از پوشهٔ نصب‌شده با همان پایتون و `python -I -B sani.py` شروع کنید. برای فرمان مستقل، Wheel را با `python -m pip install "./ideayab_engine-1.11.9-py3-none-any.whl[report]"` نصب کنید. محتوای آزمایشی را با پروندهٔ تازهٔ خود جایگزین کنید. وزیرمتن و تصویر سانی همراه بسته هستند. برای فونت اختصاصی، فایل معمولی و ضخیم دارای مجوز را از آغاز انتخاب کنید.
 
 ## ویندوز با PowerShell
 
-[اسکیل](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.8/sani-ideyab-v1.11.8-skill.zip) و [فهرست هش‌ها](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.8/sani-ideyab-v1.11.8-SHA256SUMS.txt) را در ریشهٔ پروژه روی NTFS محلی بگذارید. اصالت فهرست را از مسیر معتبر بررسی کنید. اگر از اجراگر پایتون استفاده می‌کنید، می‌توانید `python` را با `py -3` جایگزین کنید.
+[اسکیل](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.9/sani-ideyab-v1.11.9-skill.zip) و [فهرست هش‌ها](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.9/sani-ideyab-v1.11.9-SHA256SUMS.txt) را در ریشهٔ پروژه روی NTFS محلی بگذارید. اصالت فهرست را از مسیر معتبر بررسی کنید. اگر از اجراگر پایتون استفاده می‌کنید، می‌توانید `python` را با `py -3` جایگزین کنید.
 
 ```powershell
-$zip = '.\sani-ideyab-v1.11.8-skill.zip'
+$zip = '.\sani-ideyab-v1.11.9-skill.zip'
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
-$row = Select-String -Path .\sani-ideyab-v1.11.8-SHA256SUMS.txt -Pattern '  sani-ideyab-v1\.11\.8-skill\.zip$'
+$row = Select-String -Path .\sani-ideyab-v1.11.9-SHA256SUMS.txt -Pattern '  sani-ideyab-v1\.11\.9-skill\.zip$'
 if (@($row).Count -ne 1 -or $row.Line.Split(' ')[0] -ne $hash) { throw 'Skill checksum mismatch' }
 if (Test-Path .\.agents\skills\ideayab) { throw 'Choose a new private project' }
 Expand-Archive -LiteralPath $zip -DestinationPath .\.agents\skills
@@ -32,7 +32,7 @@ python -I -S -B .\.agents\skills\ideayab\check_native.py --workspace "$case"
 if ($LASTEXITCODE -ne 0) { throw 'Preflight stopped' }
 ```
 
-با دیدن `READY` و `8DECISION` پروژه را در Codex باز کنید و اسکیل `ideayab` را از همین پروژه انتخاب کنید. نمونهٔ درخواست «برای مغازه‌داران ایرانی، ایدهٔ اپ اندرویدی شمارش موجودی را بررسی کن و ابتدا طرح و بودجه را نشان بده.» بررسی نصب مجوز دریافت ایجاد نمی‌کند.
+با دیدن `READY` و `9PRODUCT` پروژه را در Codex باز کنید و اسکیل `ideayab` را از همین پروژه انتخاب کنید. نمونهٔ درخواست «برای مغازه‌داران ایرانی، ایدهٔ اپ اندرویدی شمارش موجودی را بررسی کن و ابتدا طرح و بودجه را نشان بده.» بررسی نصب مجوز دریافت ایجاد نمی‌کند.
 
 ## لینوکس و نصب خط فرمان
 
@@ -40,19 +40,19 @@ if ($LASTEXITCODE -ne 0) { throw 'Preflight stopped' }
 
 ```sh
 set -eu
-sha256sum -c sani-ideyab-v1.11.8-SHA256SUMS.txt
-python3 -m zipfile -e sani-ideyab-v1.11.8-source.zip .
-python3 -m zipfile -e sani-ideyab-v1.11.8-skill.zip .
-echo 'c467bec21913f0fda5b172c9dc818afc0298d9da781ede8edf778b9718e61483  ideayab_engine-1.11.8-py3-none-any.whl' | sha256sum -c -
-(cd sani-ideyab-v1.11.8 && sha256sum -c ../sani-ideyab-v1.11.8-files.sha256)
+sha256sum -c sani-ideyab-v1.11.9-SHA256SUMS.txt
+python3 -m zipfile -e sani-ideyab-v1.11.9-source.zip .
+python3 -m zipfile -e sani-ideyab-v1.11.9-skill.zip .
+wheel='ideayab_engine-1.11.9-py3-none-any.whl'
+digest=$(awk -v f="$wheel" '$2 == f {print $1}' sani-ideyab-v1.11.9-SHA256SUMS.txt)
+test "${#digest}" -eq 64 && printf '%s  %s\n' "$digest" "$wheel" | sha256sum -c - || exit 1
+(cd sani-ideyab-v1.11.9 && sha256sum -c ../sani-ideyab-v1.11.9-files.sha256)
 (cd ideayab && sha256sum -c SHA256SUMS)
 unset PYTHONPATH
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install --no-index --no-deps ./ideayab_engine-1.11.8-py3-none-any.whl
+python -m pip install --no-index --no-deps ./ideayab_engine-1.11.9-py3-none-any.whl
 python -m pip show ideayab-engine
-wheel='ideayab_engine-1.11.8-py3-none-any.whl'
-digest='c467bec21913f0fda5b172c9dc818afc0298d9da781ede8edf778b9718e61483'
 root=$(python -I -c 'import sysconfig, pathlib; print(pathlib.Path(sysconfig.get_path("purelib")).resolve())')
 python -I -S ideayab/verify_install.py "$wheel" "$digest" "$root" wheel
 python -I -S ideayab/verify_install.py "$wheel" "$digest" "$(realpath ideayab/scripts)" skill
@@ -68,7 +68,7 @@ ideayab host-capabilities --workspace "$PWD/case-01"
 ideayab market-plan ideayab/examples/config.json --workspace "$PWD/case-01"
 ```
 
-در هر دو روش هویت نسخه باید `1.11.8` و `8DECISION` باشد. برای هر مطالعه مسیر خصوصی مستقلی انتخاب کنید. هنگام بازگشت به نسخهٔ قبلی از نصب و پروندهٔ متناظر آن استفاده کنید. مجوز و درخواست‌های تعیین‌تکلیف‌نشده قابل انتقال نیستند.
+در هر دو روش هویت نسخه باید `1.11.9` و `9PRODUCT` باشد. برای هر مطالعه مسیر خصوصی مستقلی انتخاب کنید. هنگام بازگشت به نسخهٔ قبلی از نصب و پروندهٔ متناظر آن استفاده کنید. مجوز و درخواست‌های تعیین‌تکلیف‌نشده قابل انتقال نیستند.
 
 ## جست‌وجو و ادامهٔ نظرها
 

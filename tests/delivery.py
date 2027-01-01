@@ -519,7 +519,7 @@ class Delivery(unittest.TestCase):
         args=(rows,dict(a=dict(signals=['!count'])),dict(axes={}))
         self.assertEqual(study.validate(packet,*args)['order'],['C1'])
         for patch in (dict(topics=['wrong']),dict(decision_class='safety'),dict(depends_on=['C1']),
-                      dict(cases=s['cases'][:-1]),dict(error=''),dict(axes=['other'])):
+                      dict(cases=s['cases'][:-1]),dict(error=''),dict(axes=['other']),dict(ai_option={'hypothesis':'ایده'})):
             with self.subTest(patch=patch):
                 self.assertRaises(ValueError,study.validate,dict(packet,specs={'C1':dict(s,**patch)}),*args)
 
@@ -661,7 +661,17 @@ class Delivery(unittest.TestCase):
             self.assertIn('prefer paper',combined)
             self.assertEqual({v['uri'] for p in doc for v in p.get_links() if v['kind']==pymupdf.LINK_URI},
                              {r['url'] for r in read(Path(out['report_dir'])/'ledger.json')['listings']})
+            # CI proof includes only this in-memory synthetic example. No private input.
+            for i,page in enumerate(doc):
+                self.assertTrue(page.get_image_info())
+                for x,y,x2,y2,*_ in page.get_text('blocks'):
+                    self.assertTrue(-1<=x<x2<=page.rect.width+1 and -1<=y<y2<=page.rect.height+1)
+                self.assertTrue(visible[i].strip())
+                if os.environ.get('GITHUB_ACTIONS')=='true':
+                    print('SYNTHETIC PAGE',i+1,visible[i],flush=True)
+            print('TEXT SHA256',hashlib.sha256(combined.encode()).hexdigest())
             print('PRODUCT STUDY',len(doc),'pages',book['chapters'],'9 support, 1 dissent, 3 acceptance checks')
+        self.detailed_projection(a,out)
         self.skill=True
         updated=deepcopy(a)
         updated['decisions'][0]['feature']='ثبت قابل بازیابی شمارش'
@@ -676,6 +686,45 @@ class Delivery(unittest.TestCase):
         if export:
             Path(export).with_name('study.html').write_bytes(Path(out['html']).read_bytes())
             Path(export).with_name('study.pdf').write_bytes(Path(out['pdf']).read_bytes())
+
+    def detailed_projection(self,a,out):
+        # Exercise the detailed-plan projection after authoring. This is a synthetic
+        # graph test, not a replacement for the CLI's feasibility admission gate.
+        from ideayab_engine import study_plan,decision_book,report_pages
+        folder=Path(out['report_dir'])
+        model=read(folder/'planning-review.json')
+        receipt=read(self.home/'market-report.json')
+        d,=a['decisions']
+        spec=a['study']['specs']['F1']
+        nodes=model['sections']
+        nodes['evidence']['experience']={k:{'interpretation':r} for k,r in nodes['evidence']['experience'].items()}
+        nodes['research']['topics']=[dict(id='t',limit=d['counter_effect'],axes=['count'],codes=['offline'])]
+        nodes['engineering']=dict(security='امنیت',privacy='رضایت',testing='تطبیق',operations='بازیابی',
+                   architecture=[dict(feature_ids=['F1'],decision='تراکنش',alternative='فایل',tradeoff='هزینهٔ مهاجرت')])
+        nodes['features']=dict(non_goals=['چند دستگاه'],items=[dict(id='F1',topics=['t'],acceptance=spec['cases'],
+            evidence_ids=d['support'],counter_evidence_ids=d['counter'],name=d['feature'],screen=d['screen'],
+            problem=d['need'],priority=d['priority'],rationale=d['rationale'],phase='validate',dependencies=[],
+            proposal=spec['rule'],owner=spec['owner'])])
+        nodes['ux']=[dict(feature_ids=['F1'],actor=spec['actor'],trigger=spec['trigger'],steps=['انتخاب','تأیید'],
+            accessibility=spec['accessibility'],states=dict(empty=spec['empty'],error=spec['error'],offline='بدون شبکه',
+            loading='در انتظار',success='ثبت شد'))]
+        nodes['acceptance']=dict(timelines=[],validation=[dict(id='V1',feature_ids=['F1'],owner=spec['owner'],
+            hypothesis='شمارش',method=spec['measure'],success=spec['threshold'],stop=d['stop'])])
+        nodes['roadmap']=[dict(name='نمونه',owner=spec['owner'],feature_ids=['F1'],exit_gate=spec['release_gate'])]
+        nodes['review']['quality']=['نیاز به آزمون']
+        nodes['opportunity']=dict(brief=dict.fromkeys(('objective','doubt','mvp','baseline','hypothesis','title',
+             'decision','pivot','pressure','summary','edge','question'),'شمارش کالا'),ideas=[],
+             positioning=dict.fromkeys(('action','market','sizing','alternatives'),'نیازمند سنجش'))
+        nodes['economics']=dict(commercial=dict(offer='ارزیابی',caveat='فرض',channel='فروشگاه'),
+                                 scenarios=dict(reason='داده کافی نیست',scenarios=[]))
+        projected=study_plan.project(receipt,a,model)
+        files=report_pages.assets(None,None,None)
+        book,index,_=decision_book.compile_book(receipt,projected,read(folder/'ledger.json'),files)
+        self.assertEqual(len(index['chapters']),4)
+        self.assertEqual(len(index['decisions'][0]['trace']['cases']),3)
+        html=report_pages.html(book,files)
+        for case in spec['cases']:self.assertIn(case['then'],html)
+        self.assertRaises(ValueError,study_plan.project,receipt,dict(a,summary='تغییر'),model)
 
     def test_detailed_editorial_book_and_complete_graph(self):
         self.start()

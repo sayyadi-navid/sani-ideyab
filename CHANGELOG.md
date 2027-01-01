@@ -1,5 +1,10 @@
 # Changelog · تغییرات
 
+## v1.11.9 · Stable
+
+- چهار بخش گزارش جامع از یک مدل شواهد و تصمیم ساخته می‌شوند. از نیاز کاربر به معیار پذیرش و طراحی فنی بروید و متن‌های موافق و مخالف را در همان پرونده بخوانید.
+- Follow a single decision through the executive brief, discovery, product requirements and engineering feasibility. Inspect search overlap, source-specific signals and the proposed tests for each requirement.
+
 ## v1.11.8 · Stable
 
 - گزارش را از پرسش و تصمیم محصول آغاز کنید و از هر پیشنهاد به شواهد آن برسید. اتصال مرورگر محلی به بازار هنگام بازکردن همان صفحهٔ مجاز سنجیده می‌شود.

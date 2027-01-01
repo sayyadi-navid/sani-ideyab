@@ -34,6 +34,7 @@ def example_shape():
     return dict(spec=dict(dict.fromkeys(SPEC),decision_class=None,depends_on=[],topics=[],
                 axes=[],stage=None,technical=dict.fromkeys(TECH),
                 cases=[dict(kind=k,given=None,when=None,then=None) for k in KINDS]),
+                ai_option=dict(hypothesis=None,baseline=None,risk=None,comparison=None,stop=None),
                 quality=dict(attribute=None,scope=None,target=None,method=None,
                              failure=None,decisions=[]))
 
@@ -76,6 +77,10 @@ def validate(packet,rows,texts,comparison):
         s=specs[ident]
         _words(s,SPEC)
         _words(s['technical'],TECH)
+        if 'ai_option' in s:
+            option=s['ai_option']
+            _words(option,('hypothesis','baseline','risk','comparison','stop'))
+            require(option['hypothesis'].strip()!=option['baseline'].strip(),'a non-AI comparison is required')
         require(s['technical']['approach'].strip()!=s['technical']['alternative'].strip(),
                 'compare distinct implementation options')
         require(CLASSES.get(s['decision_class'])==row['priority'] and
