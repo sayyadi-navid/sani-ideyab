@@ -68,6 +68,8 @@ def main():
             raise RuntimeError('failed independent runtime probe')
         subprocess.run([new/done['python'],'-I','-B',launcher.parents[2]/'tests/report_browser.py',
                         d/'synthetic.html',args.browser],cwd=d,timeout=120,check=True)
+        subprocess.run([new/done['python'],'-I','-B',launcher.parents[2]/'tests/report_browser.py',
+                        d/'study.html',args.browser],cwd=d,timeout=120,check=True)
         print('Isolated Playwright',status['interactive']['playwright'],'offline continuity verified')
 
 if __name__=='__main__':

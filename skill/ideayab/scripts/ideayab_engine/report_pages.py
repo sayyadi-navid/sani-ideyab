@@ -417,6 +417,9 @@ font-size:10.5pt;line-height:1.64;overflow-wrap:anywhere;break-inside:avoid}
     def cell(t,x):
         return '<h4>'+e(t)+'</h4><p>'+e(x)+'</p>'
     parts=['<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:"><title>سانی | پروندهٔ تصمیم محصول</title><style>'+css+'</style><body>']
+    jumps=[f'<a href="#p{i}">{e(pg["chapter"])}</a>' for i,pg in enumerate(book,1) if pg.get('chapter')]
+    if jumps:
+        parts.append('<nav aria-label="بخش‌های گزارش" class="chapters">'+''.join(jumps)+'</nav>')
     parts.append('<nav aria-label="فهرست"><details><summary>فهرست پرونده</summary>' +
                  ''.join(f'<a href="#p{i}">{fa(i)} ‌·‌ {e(x["title"])}</a>' for i,x in enumerate(book,1))+
                  ('<a href="#evidence">دفتر کامل صفحه‌ها و نظرها</a>' if any(p.get('annex') for p in book) else '')+'</details></nav>')
@@ -676,7 +679,15 @@ def print_document(book,files):
             number,top=anchors[dest]
             target=dict(kind=pdf.LINK_GOTO,page=number,to=pdf.Point(0,top-12))
         doc[page_id].insert_link(dict(target,**{'from':pdf.Rect(area)}))
-    doc.set_toc([[1,p['title'],n]for n,p in enumerate(book,1)])
+    toc=[]
+    depth=1
+    for n,pg in enumerate(book,1):
+        if pg.get('chapter'):
+            toc.append([1,pg['chapter'],n])
+            depth=2
+        if pg['part'].startswith('پیوست') and depth==2:depth=1
+        toc.append([depth,pg['title'],n])
+    doc.set_toc(toc)
     data=doc.tobytes(garbage=4,deflate=True)
     doc.close()
     return searchable(data,files,pdf)

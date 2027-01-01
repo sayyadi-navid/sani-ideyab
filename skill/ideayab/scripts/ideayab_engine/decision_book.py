@@ -10,7 +10,9 @@ from .report_pages import fa, ORDER, ROLE, SOURCE
 from .delivery_analysis import bound
 from .models import fingerprint
 
-VERSION = 'sani-book/2'
+from . import study_pages as views
+from .product_study import CHAPTERS, PRIORITIES
+VERSION = 'sani-book/3'
 ROLES = dict(zip(ORDER, ROLE))
 COHORT = dict(target='مخاطب هدف', unspecified='زمینهٔ نامشخص', other='مخاطب دیگر', peripheral='محصول خارج از سبد رقابت')
 SIGN = {'+':'نقطهٔ قوت', '-':'مشکل', '!':'درخواست', '?':'پرسش', '~':'اشاره', '=':'توصیف'}
@@ -18,7 +20,7 @@ BAND = dict(strong='قوی', medium='متوسط', small='کوچک', indeterminat
 CELL = dict(publisher_claim='معرفی ناشر', publisher_denial='نفی صریح ناشر', conflict='تناقض',
             unknown='نامعلوم', not_coded='بررسی‌نشده', needs_review='نیازمند بررسی')
 NAMES = {'bazaar':'cafebazaar.ir','myket':'myket.ir'}
-PHASE = dict(P0='آزمون نخست', P1='پس از رفع ریسک اصلی', P2='گزینهٔ بعدی')
+PHASE = PRIORITIES
 
 
 def source_link(row):
@@ -190,6 +192,7 @@ def compile_book(receipt,model,ledger,files):
     title=intent.get('question') or ('کدام مسئله ارزش آزمودن دارد؟' if model else 'چه شواهدی برای ارزیابی داریم؟')
     subtitle=('نمونهٔ ساختگی  •  ' if scope['dataset']=='synthetic' else '')+('پیشنهاد برای تصمیم محصول' if model else 'گزارش گردآوری، پیش از تفسیر شواهد')
     b.section('جمع‌بندی',title,subtitle,'aha' if model else 'research')
+    if model:views.mark(b,1)
     b.card('پیشنهاد تصمیم' if model else 'وضعیت تحلیل',summary,'teal')
     b.metrics(metrics)
     if model:
@@ -207,6 +210,9 @@ def compile_book(receipt,model,ledger,files):
     def name(lid):
         return pages[lid]['profile']['name']
     decisions={d['id']:'d'+str(n) for n,d in enumerate(items,1)}
+    study=(sections.get('engineering',{}).get('study') or {})
+    traces=sections.get('engineering',{}).get('trace',{})
+    engineering={k:'tech'+str(n) for n,k in enumerate(decisions,1)}
     codes={k:'r'+str(n) for n,k in enumerate(texts,1)}
     def refs(label,keys):
         b.refs(label,[(codes[k],texts[k]['code']) for k in keys])
@@ -217,6 +223,45 @@ def compile_book(receipt,model,ledger,files):
         brief.extend([intent.get('rationale') or proposal['distinction'],
                       intent.get('next_test') or first.get('experiment') or proposal['unresolved'],
                       intent.get('stop') or proposal['risk']])
+        views.executive(b,proposal,study,items,decisions)
+    b.section('روش و پوشش','چه مقدار از برنامهٔ پژوهش اجرا شد؟',
+              'سقف طرح و سهم فعال هر مرحله جداگانه محاسبه می‌شوند.','research')
+    if model:views.mark(b,2)
+    scope_line=f'{fa(used)} اقدام فروشگاهی از {fa(receipt["budget"]["requests"])} اقدام فعال‌شده انجام شد. '
+    scope_line+=f'زمان ثبت‌شدهٔ موتور {fa(round(receipt["elapsed_seconds"],1))} ثانیه از {fa(receipt["budget"]["seconds"])} ثانیه است.'
+    if ceiling is not None:
+        scope_line+=f' با {fa(reserved)} جایگاه رزروشدهٔ کنترل مستقل، {fa(used+reserved)} از {fa(ceiling)} اقدام به حساب طرح منظور شد.'
+    b.card('مصرف بودجه',scope_line,'teal')
+    reason=dict(approved_tranche_finished='سهم مرحلهٔ مصوب به پایان رسید.',
+                host_tranche_finished='اجرای مرحلهٔ مرورگر متوقف شد.',
+                source_access_restricted='فروشگاه دسترسی را محدود کرد.',
+                interrupted_unknown='نتیجهٔ یک اقدام نامعلوم ماند. ارسال مجدد مجاز نیست.',
+                route_tls_failed='مرورگر اتصال امن را تأیید نکرد.',
+                route_unverified='سلامت مسیر از شواهد موجود احراز نشد.',
+                route_transport_failed='اتصال مرورگر به مقصد برقرار نشد.',
+                route_unknown_limit='نتیجهٔ اقدام قطعی نیست. مسیر متوقف است.').get(receipt.get('stop_reason'),
+                'این گزارش وضعیت آخرین مرحلهٔ ثبت‌شده را نشان می‌دهد.')
+    b.card('دلیل توقف مرحله',reason+' سهم استفاده‌نشده را نمی‌توان خودکار به مرحله یا فروشگاه دیگری منتقل کرد.')
+    b.card('مدخل‌های بررسی‌نشده',f'از {fa(len(records))} مدخل فروشگاهی، برای {fa(len(valid))} صفحه شرح معتبر داریم. '
+           f'{fa(len(records)-len(valid))} مدخل دیگر برای داوری دربارهٔ تناسب محصول کافی نیستند.')
+    b.card('از مشاهده تا تحلیل',f'{fa(len(full))} متن کامل ثبت شد و {fa(len(selected))} متن به تحلیل راه یافت. '
+           'یکسان بودن متن، تکرار ثبت و اختلاف زمینه را باید در دفتر شواهد بررسی کرد. تعداد متن با تعداد کاربران برابر نیست.')
+    brief.append(scope_line)
+    b.section('پوشش نظرها','کدام نظرها در دسترس بودند؟',
+              'کامل بودن متن نظر با رسیدن به انتهای فهرست نظرها تفاوت دارد.','concern')
+    for store,label in SOURCE.items():
+        ids={r['listing_id'] for r in records if r['provider']==store}
+        if not ids and store not in diag:continue
+        num=sum(x['listing_id'] in ids for x in full)
+        take=sum(x['listing_id'] in ids for x in selected.values())
+        b.card(label+'  |  صفحه‌ها و متن‌ها',
+               f'{fa(len(ids))} مدخل، {fa(len(ids & valid))} صفحه با شرح معتبر، {fa(num)} متن کامل و {fa(take)} متن منتخب.')
+        msg=route_text(diag.get(store))
+        b.card(label+'  |  ادامهٔ نظرها',msg,'teal')
+        brief.append(label+'  •  '+msg)
+    if len(b.current['blocks'])==0:b.card('پوشش نامعلوم','در این نوبت صفحهٔ قابل بررسی ثبت نشده است.')
+    if model:
+        views.discovery(b,sections['research']['sources'],selected,full)
     b.section('دامنهٔ مطالعه','مخاطب در چه موقعیتی انتخاب می‌کند؟',
               'هر برنامه می‌تواند در دو فروشگاه شرح و نقش متفاوتی داشته باشد.','think')
     b.card('ایده',scope['idea'] or scope.get('objective') or 'کشف فرصت محصول')
@@ -228,7 +273,7 @@ def compile_book(receipt,model,ledger,files):
         b.card('راه‌حل فعلی یا جایگزین',intent.get('alternative') or contract['substitution'])
         b.card('مبنای مقایسه',m['method'])
         b.section('رقابت','چند برنامه برای همین نیاز رقابت می‌کنند؟',
-                  'برای شمارش برنامه‌ها، شناسهٔ بسته در دو فروشگاه یک بار شمرده می‌شود.','research')
+                  'هر شناسهٔ بسته در شمار برنامه‌های متمایز فقط یک بار به حساب می‌آید.','research')
         cards=pub['cards']
         cross=sum(c['role_conflict'] for c in cards)
         direct={c['package'] for c in cards if 'direct' in c['roles']}
@@ -313,11 +358,14 @@ def compile_book(receipt,model,ledger,files):
         refs('بدون تصمیم',[k for k in texts if k in asks-support-counters])
         b.section('طراحی محصول','چه چیزی را ابتدا بسنجیم؟',
                   'اولویت‌ها پیشنهاد تیم محصول‌اند. ارجاع به یک مشکل، تأیید راه‌حل پیشنهادی نیست.','aha')
+        views.mark(b,3)
         b.card('برنامهٔ اعتبارسنجی',intent.get('sequence') or proposal['distinction'],'teal')
         b.card('خارج از دامنهٔ نمونهٔ اول',intent.get('out_of_scope'))
         b.card('مقایسه با راه‌حل جایگزین',intent.get('alternatives_test'))
         b.card('دامنهٔ شواهد',f'برای {fa(len(items))} پیشنهاد، {fa(sum(len(d["support"]) for d in items))} ارجاع پشتیبان '
-               f'به {fa(len(support))} متن مستقل از تکرار ارجاع و {fa(len(counters))} متن مخالف ثبت شده است.')
+               f'به {fa(len(support))} متن متمایز ثبت شد. {fa(len(counters))} متن نیز به‌عنوان شاهد مخالف بررسی شد.')
+        if study.get('order'):
+            b.card('ترتیب بررسی وابستگی‌ها',' ← '.join(study['order'])+'  •  تقدم فنی با اولویت محصول فرق دارد.')
         for d in items:
             b.card(PHASE[d['priority']]+'  •  '+d['priority'],d['feature'])
             b.refs('مشخصات',[(decisions[d['id']],d['id'])])
@@ -349,11 +397,15 @@ def compile_book(receipt,model,ledger,files):
                     parts.append(step['label']+'، تغییر '+fa(step['delta'])+'، حاصل '+fa(running))
                 b.card('محاسبهٔ مرجع با دادهٔ فرضی','  •  '.join(parts)+'. نتیجهٔ مورد انتظار '+fa(running)+' '+calc['unit']+'.')
             b.card('معیار پذیرش مهندسی',d['acceptance'])
+            spec=study.get('specs',{}).get(ident)
+            views.requirement(b,spec,decisions,traces.get(ident),m,pub['axes'])
+            b.refs('طرح فنی',[(engineering[ident],ident)])
             b.card('حالت مرزی و پیامد خطا',d['risk'])
             b.card('آزمون ارزش برای کاربر',d['experiment'],'teal')
             if d.get('stop'):b.card('شرط توقف یا بازطراحی',d['stop'],'warm')
-            index['decisions'].append(dict(anchor=key,**{k:d[k] for k in ('id','priority','feature','support','counter')}))
+            index['decisions'].append(dict(anchor=key,technical=engineering[ident],trace=traces.get(ident),**{k:d[k] for k in ('id','priority','feature','support','counter')}))
             brief.append(d['priority']+'  •  '+d['feature']+'  •  '+joined(texts[k]['code'] for k in d['support']))
+        views.engineering(b,study,items,decisions,engineering)
         b.section('اقتصاد و ریسک','پیش از سرمایه‌گذاری چه باید بدانیم؟',
                   'فرض‌های مالی و روش آزمون، پیشنهاد تحلیلی هستند. نظرهای فروشگاه جایگزین رفتار پرداخت نیستند.','concern')
         b.card('فرض درآمد و هزینه',proposal['economy'])
@@ -361,41 +413,6 @@ def compile_book(receipt,model,ledger,files):
         b.card('بزرگ‌ترین ریسک',proposal['risk'],'warm')
         b.card('پرسش‌های باز',proposal['unresolved'])
         b.card('تصمیم پس از آزمون',intent.get('stop') or 'تا زمانی که مزیت راه‌حل در مقایسه با روش فعلی روشن نشده است، پیشنهادها در حد فرضیه باقی می‌مانند.')
-    b.section('روش و پوشش','چه مقدار از برنامهٔ پژوهش اجرا شد؟',
-              'سقف طرح و سهم فعال هر مرحله جداگانه محاسبه می‌شوند.','research')
-    scope_line=f'{fa(used)} اقدام فروشگاهی از {fa(receipt["budget"]["requests"])} اقدام فعال‌شده انجام شد. '
-    scope_line+=f'زمان ثبت‌شدهٔ موتور {fa(round(receipt["elapsed_seconds"],1))} ثانیه از {fa(receipt["budget"]["seconds"])} ثانیه است.'
-    if ceiling is not None:
-        scope_line+=f' با {fa(reserved)} جایگاه رزروشدهٔ کنترل مستقل، {fa(used+reserved)} از {fa(ceiling)} اقدام به حساب طرح منظور شد.'
-    b.card('مصرف بودجه',scope_line,'teal')
-    reason=dict(approved_tranche_finished='سهم مرحلهٔ مصوب به پایان رسید.',
-                host_tranche_finished='اجرای مرحلهٔ مرورگر متوقف شد.',
-                source_access_restricted='فروشگاه دسترسی را محدود کرد.',
-                interrupted_unknown='نتیجهٔ یک اقدام نامعلوم ماند. ارسال مجدد مجاز نیست.',
-                route_tls_failed='مرورگر اتصال امن را تأیید نکرد.',
-                route_unverified='سلامت مسیر از شواهد موجود احراز نشد.',
-                route_transport_failed='اتصال مرورگر به مقصد برقرار نشد.',
-                route_unknown_limit='نتیجهٔ اقدام قطعی نیست. مسیر متوقف است.').get(receipt.get('stop_reason'),
-                'این گزارش وضعیت آخرین مرحلهٔ ثبت‌شده را نشان می‌دهد.')
-    b.card('دلیل توقف مرحله',reason+' سهم استفاده‌نشده را نمی‌توان خودکار به مرحله یا فروشگاه دیگری منتقل کرد.')
-    b.card('مدخل‌های بررسی‌نشده',f'از {fa(len(records))} مدخل فروشگاهی، برای {fa(len(valid))} صفحه شرح معتبر داریم. '
-           f'{fa(len(records)-len(valid))} مدخل دیگر برای داوری دربارهٔ تناسب محصول کافی نیستند.')
-    b.card('از مشاهده تا تحلیل',f'{fa(len(full))} متن کامل ثبت شد و {fa(len(selected))} متن به تحلیل راه یافت. '
-           'یکسان بودن متن، تکرار ثبت و اختلاف زمینه را باید در دفتر شواهد بررسی کرد. تعداد متن با تعداد کاربران برابر نیست.')
-    brief.append(scope_line)
-    b.section('پوشش نظرها','کدام نظرها در دسترس بودند؟',
-              'کامل بودن متن نظر با رسیدن به انتهای فهرست نظرها تفاوت دارد.','concern')
-    for store,label in SOURCE.items():
-        ids={r['listing_id'] for r in records if r['provider']==store}
-        if not ids and store not in diag:continue
-        num=sum(x['listing_id'] in ids for x in full)
-        take=sum(x['listing_id'] in ids for x in selected.values())
-        b.card(label+'  |  صفحه‌ها و متن‌ها',
-               f'{fa(len(ids))} مدخل، {fa(len(ids & valid))} صفحه با شرح معتبر، {fa(num)} متن کامل و {fa(take)} متن منتخب.')
-        msg=route_text(diag.get(store))
-        b.card(label+'  |  ادامهٔ نظرها',msg,'teal')
-        brief.append(label+'  •  '+msg)
-    if len(b.current['blocks'])==0:b.card('پوشش نامعلوم','در این نوبت صفحهٔ قابل بررسی ثبت نشده است.')
     if model:
         by_lid=defaultdict(list)
         for cell in pub['cells']:by_lid[cell['listing_id']].append(cell)
@@ -413,6 +430,7 @@ def compile_book(receipt,model,ledger,files):
             if p['profile'].get('price') is not None and p['profile'].get('currency'):
                 info+='  •  قیمت درج‌شده '+fa(p['profile']['price'])+' '+str(p['profile']['currency'])
             b.card(name(lid),info,'teal',key,source_link(p))
+            views.profile(b,p,sections['research']['sources']['observations'].get(lid,{}),reach)
             quotes=list(dict.fromkeys(x['quote'] for x in p['use_spans']))
             for x in quotes:b.card('از شرح ناشر','«'+x+'»')
             for status,caption in CELL.items():
@@ -442,6 +460,11 @@ def compile_book(receipt,model,ledger,files):
                    '  •  '+t['context_reason']+'  •  '+t['reason'])
             b.refs('پیوندها',[(index['products'][lid],'محصول')]+by_decision[k])
     book=b.finish()
+    index['chapters']=[dict(title=pg['chapter'],page=n) for n,pg in enumerate(book,1) if pg.get('chapter')]
+    if model:
+        require([c['title'] for c in index['chapters']]==list(CHAPTERS),'incomplete four-part edition')
+        index['sources']=sections['research']['sources']
+        index['dependencies']=model['bindings']
     index['pages']=b.anchors
     index['editorial']='detailed' if intent and items and all(x.get('scenario') for x in items) else 'basic' if model else 'pending'
     index['page_count']=len(book)

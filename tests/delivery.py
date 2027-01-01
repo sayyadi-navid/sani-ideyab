@@ -53,6 +53,81 @@ def proposal(folder):
     return result
 
 
+def study_case(folder):
+    """Illustrative product brief with actual dissent in the synthetic capture."""
+    a=proposal(folder)
+    m=a['interpretation']
+    m.update(method='دو صفحه را با معیار شمارش و تطبیق موجودی در فروشگاه مقایسه کردیم.')
+    m['contract'].update(situation='هنگام انبارگردانی فروشگاه',outcome='تشخیص اختلاف موجودی',
+                         substitution='دفتر ثبت موجودی')
+    for page in m['pages'].values():
+        page.update(reason='ناشر شمارش و تطبیق موجودی را برای فروشنده معرفی کرده است.')
+    d=a['decisions'][0]
+    for k,row in m['reviews'].items():
+        row.update(context_reason='فروشنده هنگام تطبیق موجودی',reason='مقایسه در زمان قطع اتصال')
+        if 'prefer paper' in row['context_span']['quote']:
+            row.update(signals=['-offline'],reason='ترجیح دفتر کاغذی به‌دلیل احتمال ثبت دوباره')
+            d['support'].remove(k)
+            d['counter']=[k]
+    d.pop('counter_gap')
+    a.update(summary='پیش از ساخت سامانهٔ انبار، ثبت محلی شمارش را در کنار دفتر کاغذی بیازماییم. معیار نخست، حفظ تعداد درست پس از قطع ارتباط است.',
+        distinction='در روش پیشنهادی، فروشنده اختلاف را پیش از ترک قفسه می‌بیند و می‌تواند منشأ آن را بررسی کند.',
+        risk='دو بار ثبت یک شمارش ممکن است به سفارش اشتباه کالا بینجامد.',
+        economy='خریدار احتمالی مدیر فروشگاه است. باید سنجید صرفه‌جویی در زمان بازشماری، هزینهٔ آموزش و پشتیبانی را جبران می‌کند یا خیر.',
+        unresolved='همهٔ درخواست‌های مشخص این نمونه به یک تصمیم وصل شده‌اند. دربارهٔ کار هم‌زمان چند فروشنده شاهد کافی نداریم.')
+    a['editorial']=dict(question='آیا می‌توان هنگام قطعی به شمارش انبار اعتماد کرد؟',
+        rationale='فروشنده به مقایسهٔ شمارش‌ها نیاز دارد. اگر برنامه پس از اتصال دوباره عدد را تغییر دهد، دفتر برای او قابل‌اعتمادتر است.',
+        stop='با مشاهدهٔ حتی یک ثبت تکراری، آزمون میدانی را متوقف کنیم.',alternative='ثبت روی کاغذ و تطبیق دستی در پایان شیفت.',
+        sequence='ابتدا صحت بازخوانی را بررسی کنیم. سپس زمان یافتن اختلاف را بسنجیم.',
+        next_test='دو قفسهٔ هم‌اندازه را به دو روش بشماریم و ترتیب استفاده از روش‌ها را جابه‌جا کنیم.',
+        price_test='پس از آزمون، پیشنهاد پایلوت پولی را با قیمت اعلام‌شده به مدیر ارائه کنیم و پذیرش واقعی آن را ثبت کنیم.',
+        market_reading='هر دو ناشر شمارش را معرفی کرده‌اند. از شرح آن‌ها نمی‌توان رفتار برنامه را پس از قطع ارتباط تعیین کرد.',
+        evidence_limit='این داده‌ها برای آزمون گزارش ساخته شده‌اند و تقاضای بازار را نشان نمی‌دهند.',
+        alternatives_test='تعداد اقلام، زمان شروع و اختلاف تعمدی در هر دو روش یکسان باشد.',
+        out_of_scope='همگام‌سازی چنددستگاهی و اتصال به سامانهٔ سفارش در نمونهٔ اول جایی ندارند.')
+    d.update(feature='ثبت یک‌بارهٔ شمارش',need='فروشنده باید در نبود شبکه، اختلاف شمارش با موجودی ثبت‌شده را تشخیص دهد.',
+        screen='برگهٔ شمارش قفسه',flow='انتخاب کالا، ورود تعداد، مشاهدهٔ اختلاف و تأیید ثبت.',
+        acceptance='پس از بازگشایی برگه، آخرین تعداد تأییدشده باید بدون افزایش یا کاهش نمایش داده شود.',
+        risk='بسته شدن برنامه بین ذخیره و نمایش نتیجه ممکن است کاربر را به ثبت دوباره وادارد.',
+        experiment='زمان یافتن اختلاف را با دفتر کاغذی مقایسه کنیم. شرط اولیه، درستی تعداد در هر دو روش است.',
+        rationale='پیش از سنجش سرعت، باید معلوم شود که بازگشایی برگه عدد را تغییر نمی‌دهد.',
+        counter_effect='ثبت خودکار را به کاربر تحمیل نکنیم. پیش از تأیید، اختلاف و زمان آخرین ثبت را نشان دهیم.',
+        scenario='فروشنده ده قلم در دفتر دارد. دو قلم تحویل شده و هشت قلم در قفسه باقی مانده است.',
+        stop='در صورت اختلاف با شمارش مرجع، مسیر ذخیره را بازبینی کنیم.',
+        calculation=dict(unit='قلم',initial=10,steps=[dict(label='تحویل کالا',delta=-2)],expected=8))
+    tech=dict(approach='هر ثبت در یک تراکنش محلی با شناسهٔ یکتا ذخیره شود.',
+              alternative='هر بار کل برگه در یک فایل تازه نوشته شود.',
+              tradeoff='تراکنش محلی، کنترل هم‌زمانی و بازیابی را ساده‌تر می‌کند ولی برای تغییر ساختار داده به مهاجرت نیاز دارد.',
+              interface='فرمان ثبت، شناسهٔ برگه، شناسهٔ کالا، تعداد و کلید درخواست را می‌گیرد. خروجی رسید ثبت یا خطای اعتبارسنجی است.',
+              integrity='برای هر کلید درخواست فقط یک نتیجه معتبر است. استفاده از همان کلید با تعداد دیگر باید رد شود.',
+              failure='اگر برنامه پیش از نمایش رسید بسته شد، ابتدا نتیجهٔ همان کلید را بازیابی کند.',
+              verification='برنامه را پیش و پس از ثبت ببندیم و تعداد سطرها و موجودی نهایی را با مرجع مقایسه کنیم.',
+              constraint='دوام تراکنش باید روی دستگاه هدف و در شرایط کمبود فضای ذخیره‌سازی سنجیده شود.')
+    spec=dict(actor='فروشنده',trigger='آغاز شمارش یک قفسه',rule='عدد صفر مجاز است و خانهٔ خالی به معنای صفر نیست.',
+              empty='تا ورود تعداد، ثبت غیرفعال بماند.',error='در صورت کمبود فضا، پیام ذخیره‌نشدن نمایش داده شود.',
+              recovery='پس از آزاد شدن فضا، کاربر بتواند همان ثبت را بررسی و تکمیل کند.',
+              accessibility='اختلاف با متن و عدد خوانا اعلام شود و فقط با رنگ مشخص نشود.',
+              measure='زمان میانهٔ یافتن اختلاف از شروع شمارش',population='فروشندگانی که اکنون از دفتر استفاده می‌کنند',
+              threshold='زمان میانه کمتر از روش کاغذی باشد و خطای شمارش افزایش نیابد.',
+              owner='مسئول محصول با همراهی مهندس داده',release_gate='عبور از آزمون قطع ارتباط پیش از ورود به پایلوت.',
+              decision_class='safety',depends_on=[],topics=['offline'],axes=['count'],stage='prototype',technical=tech,
+              cases=[dict(kind='success',given='هشت قلم در قفسه است.',when='فروشنده عدد هشت را ثبت می‌کند.',then='برگه پس از بازگشایی هشت قلم نشان می‌دهد.'),
+                     dict(kind='failure',given='رسید هنوز نمایش داده نشده است.',when='درخواست ثبت دوباره به برنامه می‌رسد.',then='فقط یک ثبت برای همان درخواست وجود دارد.'),
+                     dict(kind='boundary',given='قفسه خالی است.',when='فروشنده صفر را وارد می‌کند.',then='صفر با وضعیت شمارش‌شده ثبت می‌شود.')])
+    a['study']=dict(schema='product-study/1',specs={'F1':spec},
+        brief=dict(objective='تشخیص اختلاف پیش از ترک قفسه.',consequence='سفارش اضافی یا کسری موجودی.',
+                   go='پس از اثبات درستی شمارش، مقایسهٔ زمان را آغاز کنیم.',owner='مسئول محصول',horizon='پس از نخستین آزمون قطع ارتباط'),
+        system=dict(boundary='رابط شمارش و دفتر محلی روی یک دستگاه اجرا می‌شوند. سرویس مرکزی خارج از نمونه است.',
+                    data_model='هر برگه چند ردیف کالا دارد. هر ردیف با شناسهٔ کالا، تعداد، زمان و نسخهٔ ثبت نگهداری می‌شود.',
+                    security='با تغییر حساب، دسترسی حساب قبلی به برگه مسدود شود.',privacy='نام فروشنده برای این آزمون لازم نیست. دادهٔ آزمایش پس از تطبیق حذف شود.',
+                    operations='تعداد ثبت‌های ناموفق بدون ثبت متن برگه پایش شود. بازیابی از آخرین تراکنش کامل انجام گیرد.',
+                    external='آزمون به فضای محلی پایدار و امکان قطع فرایند نیاز دارد.',cost_driver='هزینهٔ اصلی، آزمون بازیابی روی دستگاه‌های متفاوت است.',
+                    unknowns='محدودهٔ دستگاه‌ها و اندازهٔ واقعی انبار هنوز روشن نیست.',verify='اندازهٔ متداول برگه را پیش از آزمون بار از فروشنده بپرسیم.'),
+        quality=[dict(attribute='دوام ثبت',scope='بستن برنامه در مرز ذخیره‌سازی',target='صفر ثبت تکراری و صفر رسید بدون داده.',
+                      method='پس از هر توقف، رسیدها را با ردیف‌های ذخیره‌شده تطبیق دهیم.',failure='پایلوت متوقف و آخرین وضعیت سالم بازیابی شود.',decisions=['F1'])])
+    return a
+
+
 class Delivery(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
@@ -512,6 +587,73 @@ class Delivery(unittest.TestCase):
         self.assertRaises(ValueError,flow.activate,state,grant,self.pin)
         self.assertRaises(ValueError,route.issue,self.home,state['plan'],q,'bazaar',ids,'local')
 
+    def test_one_edition_four_chapters_both_entry_points(self):
+        from ideayab_engine.product_study import CHAPTERS
+        data=fixtures(synthetic())
+        for response in data['responses'].values():
+            response['body']=response['body'].replace(
+                'Ledger Myket experience 5. The shopkeeper needs to compare inventory counts offline.',
+                'As a shopkeeper I prefer paper because my offline count was saved twice.')
+        self.fake=self.save('dissent',data)
+        self.start()
+        draft=self.run_study()
+        a=study_case(Path(draft['report_dir']))
+        common=['sani-deliver','--workspace',self.home,'--expect-receipt',draft['receipt_sha256'],'--analysis']
+        out=self.cli(*common,self.save('product',a))
+        self.verify(out)
+        book=read(Path(out['decision_index']))
+        self.assertEqual([c['title'] for c in book['chapters']],list(CHAPTERS))
+        self.assertEqual(len(book['sources']['searches']),2)
+        item,=book['decisions']
+        self.assertEqual((len(item['support']),len(item['counter'])),(9,1))
+        self.assertEqual(len(item['trace']['cases']),3)
+        html=Path(out['html']).read_text(encoding='utf-8')
+        with pymupdf.open(out['pdf']) as doc:
+            toc=[(title,p) for level,title,p in doc.get_toc() if level==1]
+            self.assertEqual(toc[:4],[(v['title'],v['page']) for v in book['chapters']])
+            self.assertEqual(book['page_count'],len(doc))
+            visible=[' '.join(p.get_text().split()) for p in doc]
+            combined=' '.join(visible)
+            for title in CHAPTERS:
+                self.assertIn(title,html)
+                self.assertIn(title,combined)
+            for s in ('ثبت یک‌بارهٔ شمارش','نگهداری می‌شود','معیار پذیرش مهندسی','آزمون فنی',
+                      'مسیر اصلی','حالت مرزی','دوام ثبت','صفر ثبت تکراری','پیش از ترک قفسه','هزینهٔ آموزش'):
+                self.assertIn(s,html)
+                self.assertIn(s,combined)
+            def links(page):
+                return {v['page']+1 for v in doc[page-1].get_links() if v['kind']==pymupdf.LINK_GOTO}
+            def destination(key):return book['pages'][key]
+            begin=destination(item['anchor'])
+            end=destination(item['technical'])
+            linked=set().union(*(links(i) for i in range(begin,end)))
+            self.assertIn(end,linked)
+            self.assertIn(begin,links(end))
+            for eid in item['support']+item['counter']:
+                ev=book['evidence'][eid]
+                page=destination(ev['anchor'])
+                self.assertIn(page,linked)
+                self.assertIn(ev['code'],visible[page-1])
+                self.assertIn('href="#'+ev['anchor']+'"',html)
+            self.assertIn('prefer paper',combined)
+            self.assertEqual({v['uri'] for p in doc for v in p.get_links() if v['kind']==pymupdf.LINK_URI},
+                             {r['url'] for r in read(Path(out['report_dir'])/'ledger.json')['listings']})
+            print('PRODUCT STUDY',len(doc),'pages',book['chapters'],'9 support, 1 dissent, 3 acceptance checks')
+        self.skill=True
+        updated=deepcopy(a)
+        updated['decisions'][0]['feature']='ثبت قابل بازیابی شمارش'
+        fresh=self.cli(*common,self.save('revision',updated))
+        revision=read(Path(fresh['decision_index']))
+        self.assertNotEqual(book['model'],revision['model'])
+        self.assertNotEqual(book['dependencies']['prd'],revision['dependencies']['prd'])
+        self.assertNotEqual(book['decisions'][0]['trace']['binding'],revision['decisions'][0]['trace']['binding'])
+        self.assertNotIn('ثبت یک‌بارهٔ شمارش',Path(fresh['html']).read_text(encoding='utf-8'))
+        self.assertTrue(Path(out['pdf']).is_file())
+        export=os.environ.get('SANI_TEST_HTML')
+        if export:
+            Path(export).with_name('study.html').write_bytes(Path(out['html']).read_bytes())
+            Path(export).with_name('study.pdf').write_bytes(Path(out['pdf']).read_bytes())
+
     def test_detailed_editorial_book_and_complete_graph(self):
         self.start()
         draft=self.run_study()
@@ -548,7 +690,9 @@ class Delivery(unittest.TestCase):
         self.assertEqual(book['totals']['target'],10)
         self.assertEqual(book['totals']['selected'],10)
         self.assertEqual(len(book['evidence']),10)
-        self.assertEqual(len(book['pages']),14)
+        self.assertEqual(len(book['pages']),16)
+        self.assertEqual(set(book['pages']),{'pdp1','pdp2','d1','d2','tech1','tech2'}|
+                         {'r'+str(n) for n in range(1,11)})
         html=Path(out['html']).read_text(encoding='utf-8')
         brief=Path(out['brief']).read_text(encoding='utf-8')
         for needle in (a['editorial']['question'],a['summary'],'مقایسهٔ موجودی'):

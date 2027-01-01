@@ -51,6 +51,16 @@ def check(file, executable='auto'):
                     result['sheets']!=result['portraits'] or result['references']<10 or
                     result['links']!=12 or result['overflow'] or result['overlap']):
                     raise ValueError(result)
+                if path.name=='study.html':
+                    chapters=pg.locator('nav.chapters a')
+                    if chapters.count()!=4:raise ValueError('missing chapter link')
+                    for i in range(4):
+                        chapter=chapters.nth(i)
+                        dest=chapter.get_attribute('href')
+                        chapter.click(timeout=3000)
+                        pg.wait_for_function('h=>location.hash===h',arg=dest,timeout=3000)
+                        if chapter.inner_text() not in pg.locator(dest+' .eyebrow').inner_text():
+                            raise ValueError('chapter drift')
                 a=pg.locator('.links a[href^="#r"]').first
                 target=a.get_attribute('href')
                 a.click(timeout=3000)
