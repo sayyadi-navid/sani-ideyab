@@ -4,12 +4,14 @@
 
 [فارسی](README.fa.md) · [Quickstart](docs/quickstart.md) · [Chat guide](IDEAYAB-CHAT.md) · [Evidence model](docs/architecture-overview.md) · [Changelog](CHANGELOG.md)
 
-**[Stable v1.11.6](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.6)** · Native Windows and Linux · [Download Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.6/sani-ideyab-v1.11.6-skill.zip) · [Release notes](docs/release-notes.md)
+**[Stable v1.11.7](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.7)** · Native Windows and Linux · [Download Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.7/sani-ideyab-v1.11.7-skill.zip) · [Release notes](docs/release-notes.md)
 
 Sani helps teams assess an idea or discover needs for a specific audience. Start with the user and the outcome they want. Plan a search, compare competing solutions and trace the decision draft back to supporting and opposing observations.
 
 Approve the study budget and schedule together. Follow the [delivery workflow](skill/ideayab/references/delivery.md) to receive an illustrated Persian PDF and HTML report with embedded fonts and evidence-linked product recommendations.
 
+
+Use the [review queue preview](skill/ideayab/references/routes.md) to compare the cost of the next pages with the approved budget. The report shows where Sani opened a page, collected further reviews or observed the end of a list.
 
 ### Meet Sani in chat
 
@@ -20,7 +22,7 @@ Sani waves hello and reaches for a magnifier during research. Ask “Show me San
 ### Choose a starting point
 
 - **Conversation.** Use the [chat guide](IDEAYAB-CHAT.md). Try “Assess an Android inventory counter for small shops in Iran.” The workflow plugin prepares a preview without running the engine.
-- **Local evaluation.** Follow the [quickstart](docs/quickstart.md) to run synthetic examples offline. The Python distribution is `1.11.6`. Run the workspace preflight before requesting permission.
+- **Local evaluation.** Follow the [quickstart](docs/quickstart.md) to run synthetic examples offline. The Python distribution is `1.11.7`. Run the workspace preflight before requesting permission.
 - **Analysis.** Track each listing, page status and attributable review separately. Distinguish publisher statements, user experience and hypotheses. Compare competitor role, strength and feature overlap independently. Keep active installs and downloads separate.
 - **Bazaar and Myket.** Plan public searches and read product descriptions and visible reviews. [Check browser readiness](skill/ideayab/references/browser.md) separately for interactive reviews and inspect progress by store.
 
@@ -28,6 +30,6 @@ Sani waves hello and reaches for a magnifier during research. Ask “Show me San
 
 Review supporting and opposing evidence alongside existing solutions. See which priorities change when you narrow the audience, then connect a finding to a proposed feature, user flow and acceptance criteria.
 
-[Downloads](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.6) · [Install the skill](skill/ideayab/INSTALL.md) · [Package guide](docs/validation.md)
+[Downloads](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.7) · [Install the skill](skill/ideayab/INSTALL.md) · [Package guide](docs/validation.md)
 
 [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [MIT for code and documentation](LICENSE) · [Brand rights](NOTICE)

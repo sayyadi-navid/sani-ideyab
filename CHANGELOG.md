@@ -1,5 +1,10 @@
 # Changelog · تغییرات
 
+## v1.11.7 · Stable
+
+- پیش‌نمایش صف نظرها و برآورد هزینهٔ هر مرحله به طرح پژوهش اضافه شد. گزارش فارسی وضعیت اتصال، ادامهٔ نظرها و شاهد پایان هر فروشگاه را جدا نشان می‌دهد.
+- Review the cost of the eligible queue, verify the browser route before a store action and preserve the original tab for continuation. The report separates new observations from summary controls and records where a review list ended.
+
 ## v1.11.6 · Stable
 
 - با یک تأیید برای طرح پژوهش، جمع‌آوری، تحلیل و تحویل گزارش فارسی را پیش ببرید. قالب پروندهٔ محصول اکنون فونت وزیرمتن و تصویر سانی را همراه دارد.

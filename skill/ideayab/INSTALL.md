@@ -1,8 +1,8 @@
 # راه‌اندازی سانی روی Windows و Linux | Native setup
 
-**1.11.7 · 7ROUTES** · نامزد آزمون · Test build
+**1.11.7 · 7ROUTES** · نسخهٔ پایدار · Stable
 
-برای آزمون شاخه، پوشهٔ `skill/ideayab` را از همین کامیت کپی و مانیفست آن را بررسی کنید. [نسخه‌های منتشرشده](https://github.com/sayyadi-navid/sani-ideyab/releases).
+[اسکیل ۱٫۱۱٫۷](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.7/sani-ideyab-v1.11.7-skill.zip) را دریافت و هش آن را با [فهرست فایل‌های انتشار](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.7/sani-ideyab-v1.11.7-SHA256SUMS.txt) تطبیق دهید. برای ارتقا پوشهٔ کامل اسکیل را در یک پروژهٔ خصوصی تازه نصب کنید و نسخه و پرونده‌های قبلی را جدا نگه دارید.
 
 Use `python -I -B sani.py sani-wizard --gallery --output NEW_FILE.html` in the verified Skill directory with a fresh absolute output path in your private folder. Open the saved file locally. [Chat media and motion preferences](references/presence.md).
 
@@ -23,7 +23,7 @@ python -I -B sani.py sani-plan --help
 
 ۱. از پایتون بومی ۳٫۱۰ تا ۳٫۱۴ استفاده کنید. در ویندوز به WSL یا اجرای برنامه با دسترسی مدیر نیازی نیست. هش ZIP را پیش از استخراج با مقدار دریافتی از منبع معتبر تطبیق دهید.
 
-۲. یک پروژهٔ خصوصی تازه بیرون مخزن عمومی انتخاب کنید. پوشهٔ کامل `ideayab` را از ZIP یا از `skill/ideayab` همین شاخه در `.agents/skills/` پروژه قرار دهید. مسیر نهایی باید `.agents/skills/ideayab/SKILL.md` باشد. نسخهٔ قبلی و پروندهٔ آن را جدا نگه دارید. پروژه را در Codex باز کنید و در فهرست مهارت‌ها مسیر نسخهٔ انتخاب‌شده را بررسی کنید. اگر چند نسخه دیده می‌شوند یا خروجی ساخت دیگری است، ادامه ندهید.
+۲. یک پروژهٔ خصوصی تازه بیرون مخزن عمومی انتخاب کنید. پوشهٔ کامل `ideayab` را از ZIP یا از `skill/ideayab` همین نسخه در `.agents/skills/` پروژه قرار دهید. مسیر نهایی باید `.agents/skills/ideayab/SKILL.md` باشد. نسخهٔ قبلی و پروندهٔ آن را جدا نگه دارید. پروژه را در Codex باز کنید و در فهرست مهارت‌ها مسیر نسخهٔ انتخاب‌شده را بررسی کنید. اگر چند نسخه دیده می‌شوند یا خروجی ساخت دیگری است، ادامه ندهید.
 
 ۳. از ریشهٔ همین پروژه در PowerShell و با پایتون ویندوز اجرا کنید. در صورت استفاده از Python Launcher می‌توانید به جای `python` از `py -3` استفاده کنید.
 
