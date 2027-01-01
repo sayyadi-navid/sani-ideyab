@@ -228,7 +228,7 @@ def route_context(s,providers,sel):
     if runtime.get('transit'):
         from .review_transit import contract
         require('route_health' not in sel and len(providers)==1,'cannot mix proof and conditional access')
-        return contract(s,next(iter(providers)),runtime,waiting)
+        return contract(s,next(iter(providers)),runtime,waiting,sel['review_campaign'].get('listings'))
     health=sel.get('route_health',{})
     require(isinstance(health,dict) and set(health)==set(waiting),
             'independent route health attestation required after unknown outcome')

@@ -27,19 +27,22 @@ def policy(mode, host, slots, exclude=(), binding=None):
                     re.fullmatch(r'(bazaar|myket):[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+',v)
                     for v in exclude) and len(exclude)==len(set(exclude)),
             'use one store:package exclusion per quarantined product')
-    require(mode in ('auto', 'local', 'handoff','system','verified') and type(slots) is int and 1 <= slots <= 16,
+    require(mode in ('auto', 'local', 'handoff','system','system-ui','verified') and type(slots) is int and 1 <= slots <= 16,
             'invalid browser policy')
     require((host is None or isinstance(host, str) and IDENTITY.fullmatch(host))
             and (mode != 'handoff' or host) and (mode != 'local' or host is None),
             'provide a trusted host identity for handoff')
     extras={}
-    if mode in ('system','verified'):
+    if mode in ('system','system-ui','verified'):
         from .system_browser import WIRE,VERSION as TRANSPORT
         require(host is None and isinstance(binding,str) and re.fullmatch('[0-9a-f]{64}',binding),
                 'verified local renderer required')
         extras=dict(browser_sha256=binding)
-        if mode=='system':
+        if mode in ('system','system-ui'):
             extras.update(transport=TRANSPORT,wire_limits=dict(WIRE))
+            if mode=='system-ui':
+                from .system_browser import PUBLIC_UI
+                extras['public_ui']=PUBLIC_UI
     else:
         require(binding is None,'unapproved binding')
     return dict(**extras,schema=VERSION, mode=mode, host=host, slots=slots, control=dict(CONTROL), exclude=sorted(exclude),
@@ -152,7 +155,7 @@ def amendment(parent, queue, store, ids, previous):
     doc=wire['document']
     at=rc.instant(t['issued'])
     end=rc.instant(t['deadline'])
-    require(route['mode']=='system' and store=='bazaar' and ids
+    require(route['mode'] in ('system','system-ui') and store=='bazaar' and ids
             and 'amendment' not in t and t['schema']==VERSION
             and t['control']==CONTROL and t['provider']=='local' and t['host'] is None
             and t['parent']==parent['approval_sha256'] and t['queue']==queue
@@ -333,7 +336,7 @@ def validate_proof(proof, parent, queue, store, ids, kind, fresh=False):
     select(route,kind=='handoff')
     if route.get('browser_sha256'):
         require(kind=='local' and proof['host_sha256']==route['browser_sha256'],'changed renderer')
-    if route['mode']=='system':
+    if route['mode'] in ('system','system-ui'):
         from .system_browser import check_proof
         check_proof(m,CONTROL)
     else:
@@ -399,7 +402,7 @@ def handoff_proof(root, parent, queue, store, ids, report):
 def choose(route, capabilities, queue, slots):
     """Select before reserving, from explicit, current, local host signals only."""
     from . import portable
-    if route['mode'] in ('local','verified','system'):
+    if route['mode'] in ('local','verified','system','system-ui'):
         return 'local'
     if capabilities and route['host']:
         now=rc.utc()
@@ -486,7 +489,11 @@ def report_status(root, receipt):
                 'observed' if any(r['status']=='ok' for r in steps) else
                 'probe_hold' if probe not in ('not_run','pass') else
                 'no_verified_next' if not any(r['public_window'].get('control') for r in roots) else 'pending')
-        out[store]=dict(tls=probe,route=status,
+        windows=[((r.get('runtime') or {}).get('transport') or {}).get('system_https') or {}
+                 for r in steps if r['task']['page_action'] in ('more','expand') and r['status']!='ok']
+        filtered=sum(1 for win in windows if win.get('calls')==0 and
+                     any(k=='method' or k.startswith('post_') for k in win.get('skipped',{})))
+        out[store]=dict(tls=probe,route=status,filtered_before_send=filtered,
             path='charged_origin' if origin_check else 'separate_control',
             error=first_error if first_error in transit.ERRORS else None,
             failed=sum(r['status']!='ok' for r in steps),
@@ -502,6 +509,6 @@ def report_status(root, receipt):
                           if r['status']=='ok' and not r.get('public_overflow')),
             attempted_continuations=sum(r['task']['page_action']=='more' and bool(r.get('tool_calls_reported')) for r in steps),
             network_reads=sum((((r.get('runtime') or {}).get('transport') or {}).get('system_https') or {}).get('calls',0)
-                              for r in steps) if receipt['delivery_policy'].get('routes',{}).get('mode')=='system' else None,
+                              for r in steps) if receipt['delivery_policy'].get('routes',{}).get('mode') in ('system','system-ui') else None,
             complete_claim=False)
     return out

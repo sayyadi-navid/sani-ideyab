@@ -73,6 +73,9 @@ class Local(unittest.TestCase):
         self.tab.evaluate('()=>{'+self.code+action+';};}')
         return self.x.observe(self.h,self.g,self.prev,self.t['session'])
 
+    def test_verified_click_only_page_read(self):
+        rendered_flow(self,ui=True)
+
     def test_verified_renderer(self):
         rendered_flow(self)
 

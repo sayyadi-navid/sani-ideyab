@@ -325,6 +325,7 @@ def main(argv=None):
     probe=sub.add_parser('market-review-probe',help='Retain local blank tabs offline. Does not prove store health.')
     probe.add_argument('--browser',required=True)
     probe.add_argument('--slots',type=int,required=True)
+    probe.add_argument('--system-https',action='store_true',help='Pin the verified system TLS host offline')
     probe.add_argument('--transport-info',action='store_true',help='Include sanitized host identity for the conditional route gate')
     probe.add_argument('--expect-queue',required=True)
     drain=sub.add_parser('market-review-run',help='Resident serial host for a previously activated exact runtime plan')
@@ -592,6 +593,9 @@ def main(argv=None):
                     raise ValueError('requires exact, active unreserved runtime plan')
             with local_browser(args.browser) as host:
                 if args.cmd=='market-review-probe':
+                    if args.system_https:
+                        from .system_browser import binding
+                        binding(host,'system')
                     from .review_transit import host_info
                     result=host.probe(args.slots,args.expect_queue)
                     if args.transport_info:

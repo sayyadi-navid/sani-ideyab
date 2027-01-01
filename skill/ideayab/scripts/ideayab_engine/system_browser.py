@@ -6,6 +6,7 @@ The renderer is offline. Its only I/O is a small, allowlisted set of actual
 browser-initiated public reads in the scope of one active turn.
 """
 import hashlib
+import json
 import http.client
 import os
 import re
@@ -64,12 +65,12 @@ def recommend():
         identity()
     except (ValueError, OSError, TypeError):
         return 'verified'
-    return 'system'
+    return 'system-ui'
 
 
 def binding(browser, mode):
     from .review_transit import host_info
-    if mode == 'system':
+    if mode in ('system','system-ui'):
         browser.browser._sani_verified = identity()
     return fp(host_info(browser.browser, browser.identity))
 
@@ -95,6 +96,82 @@ def public_resource(req, tab, url, op):
                               p.path, re.I))
 
 
+# A distinct consent policy. It never upgrades an already authorized GET route.
+PUBLIC_UI='public-review-click/1'
+
+
+def _read_arguments(raw,package):
+    """Accept a bounded, anonymous, page-generated pagination envelope only."""
+    def unique(pairs):
+        require(len(dict(pairs))==len(pairs),'ambiguous arguments')
+        return dict(pairs)
+    if not raw or len(raw)>4096:
+        return False
+    try:
+        obj=json.loads(raw.decode('utf-8'),object_pairs_hook=unique)
+    except (UnicodeError,ValueError,RecursionError):
+        return False
+    matched=False
+    marker=False
+    allowed={'package','packagename','packageid','app','appid','slug','page','pagesize','limit',
+             'count','offset','order','sort','sortby','orderby','rating','stars','star','version',
+             'locale','language','skip','take','start','index','pageindex','pagenumber','perpage',
+             'filter','filters','params','pagination','cursor','reviews','comments','reviewlist',
+             'review','request','appreviews','size','isfirstpage','lastindex','lastid','platform'}
+    def valid(v,depth):
+        nonlocal matched,marker
+        if depth>5:return False
+        if type(v) is dict:
+            return len(v)<=20 and all(k.lower().replace('_','') in allowed and valid(x,depth+1) for k,x in v.items())
+        if type(v) is list:
+            return len(v)<=16 and all(valid(x,depth+1) for x in v)
+        if v==package:
+            matched=True
+            return True
+        if type(v) is int and 0<=v<=10**9:
+            marker=True
+            return True
+        if v is None or type(v) is bool:return True
+        if isinstance(v,str) and re.fullmatch('[0-9]{1,9}',v):
+            marker=True
+            return True
+        return isinstance(v,str) and v.lower() in ('','fa','fa-ir','default','recent','new',
+                'newest','popular','top','all','rating','relevant','desc','asc','web','$undefined')
+    return isinstance(obj,(dict,list)) and valid(obj,0) and matched and marker
+
+
+def public_click(req,tab,url,op):
+    """Never derive, store or probe an endpoint. Reject mutations and unknown payloads."""
+    if op not in ('more','expand') or req.method!='POST':
+        return 'method'
+    if (req.frame!=tab.main_frame or req.is_navigation_request() or req.redirected_from is not None
+            or req.resource_type not in ('fetch','xhr') or tab.url!=url):
+        return 'context'
+    target=urlsplit(url)
+    p=urlsplit(req.url)
+    if (target.scheme!='https' or target.netloc!=ORIGIN or p.scheme!='https'
+            or p.netloc!=ORIGIN or p.query or p.fragment or not req.url.isascii()
+            or not re.fullmatch(r'/app/[A-Za-z0-9_.]+',target.path)):
+        return 'origin'
+    h=req.headers
+    if (h.get('origin','https://'+ORIGIN)!='https://'+ORIGIN
+            or any(k in h for k in ('authorization','cookie','x-api-key','x-csrf-token'))
+            or h.get('content-type','').split(';')[0].lower() not in ('application/json','text/plain')):
+        return 'header'
+    # A server component action on the same public product document, or an
+    # unambiguously named same-origin public listing. Never relay uploads,
+    # account state, forms, analytics or arbitrary RPCs.
+    if 'next-action' in h:
+        if req.url!=url or 'text/x-component' not in h.get('accept','') or not re.fullmatch(
+                '[a-fA-F0-9]{32,64}',h['next-action']):
+            return 'action'
+    elif not re.fullmatch(r'/(?:api/)?(?:v[0-9]+/)?(?:apps?/)?(?:get[-_]?)?(?:reviews?|comments?)(?:[-_/]?list)?/?',p.path,re.I):
+        return 'unknown_read'
+    if not _read_arguments(req.post_data_buffer,target.path.rsplit('/',1)[-1]):
+        return 'arguments'
+    return None
+
+
 class VerifiedWindow:
     """No socket before the engine's atomic dispatch. Never forward a cookie or a write."""
     def __init__(self, tab, url, op, cap, deadline, active, pin):
@@ -102,6 +179,8 @@ class VerifiedWindow:
         self.deadline, self.active, self.cap = deadline, active, cap
         self.count = self.size = self.filtered = 0
         self.skipped = {}
+        self.public_ui = None
+        self.click_reads = 0
         self.outer_failure = None
         self.main, self.error, self.block = None, None, None
         self.closed = False
@@ -124,7 +203,8 @@ class VerifiedWindow:
         self.closed = True
         if self._conn:
             self._conn.close()
-        return dict(version=VERSION, calls=self.count, body_bytes=self.size,
+        extra=dict(public_ui=self.public_ui,click_reads=self.click_reads) if self.public_ui else {}
+        return dict(**extra,version=VERSION, calls=self.count, body_bytes=self.size,
                     filtered=self.filtered, skipped=self.skipped, error=self.error, denied=self.block,
                     tls_verify_code=self.outer_failure,
                     maximum=WIRE[self.op], document=self.main)
@@ -157,7 +237,18 @@ class VerifiedWindow:
         if req.headers.get('origin')=='https://'+ORIGIN:
             headers['Origin']='https://'+ORIGIN
         sock.settimeout(self.remaining())
-        conn.request('GET',p.path+('?' + p.query if p.query else ''),headers=headers)
+        payload=None
+        if req.method=='POST':
+            require(self.public_ui==PUBLIC_UI and self.click_reads==1
+                    and public_click(req,self.tab,self.url,self.op) is None,'unbound public read')
+            payload=req.post_data_buffer
+            headers['Content-Type']=req.headers['content-type']
+            headers['Origin']='https://'+ORIGIN
+            if 'next-action' in req.headers:
+                headers['Next-Action']=req.headers['next-action']
+        else:
+            require(req.method=='GET','unexpected method')
+        conn.request(req.method,p.path+('?' + p.query if p.query else ''),body=payload,headers=headers)
         sock.settimeout(self.remaining())
         response = conn.getresponse()
         status = response.status
@@ -207,7 +298,14 @@ class VerifiedWindow:
         req=route.request
         try:
             self.remaining()
-            if not public_resource(req,self.tab,self.url,self.op):
+            if req.method=='POST' and self.public_ui==PUBLIC_UI and self.op in ('more','expand'):
+                denied=public_click(req,self.tab,self.url,self.op)
+                if denied or self.click_reads:
+                    key='post_'+(denied or 'duplicate')
+                    self.filtered+=1
+                    self.skipped[key]=self.skipped.get(key,0)+1
+                    return route.abort()
+            elif not public_resource(req,self.tab,self.url,self.op):
                 # An embedded frame is never loaded or used as evidence. Only an
                 # attempted top-level navigation, popup, redirect or ambiguous
                 # main-frame request invalidates the approved document itself.
@@ -230,6 +328,8 @@ class VerifiedWindow:
                 return route.abort()
             self.seen.add(req.url)
             self.count+=1
+            if req.method=='POST':
+                self.click_reads+=1
             status,headers,data=self.read(req)
             self.remaining()
             return route.fulfill(status=status,headers=headers,body=data)
@@ -318,8 +418,15 @@ def check_proof(m, control):
             and v['document']['origin_sha256']==fp(control['url']), 'invalid verified control')
 
 
-def check_receipt(row, transport):
+def check_receipt(row, transport, ui=None):
     v=transport.get('system_https')
+    if ui is not None:
+        require(ui==PUBLIC_UI and 'system_https' in transport['host'] and v and v.get('public_ui')==ui
+                and type(v.get('click_reads')) is int and 0<=v['click_reads']<=min(1,v['calls'])
+                and (not v['click_reads'] or row['task']['page_action'] in ('more','expand')),
+                'unmatched public click policy')
+    else:
+        require(not v or 'public_ui' not in v and 'click_reads' not in v,'unapproved public click')
     if 'system_https' not in transport['host']:
         require(v is None,'unapproved host transport')
         return

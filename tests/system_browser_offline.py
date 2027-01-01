@@ -136,6 +136,37 @@ class BoundHTTP(unittest.TestCase):
         self.assertFalse(self.r.fulfill.called)
         self.assertFalse(sb.summary_valid(dict(version=sb.VERSION,calls=5,body_bytes=1,maximum=4),'more'))
 
+
+    def test_anonymous_public_click_is_separately_bound(self):
+        self.tab.url=self.url
+        self.req.method='POST'
+        self.req.resource_type='fetch'
+        self.req.is_navigation_request=lambda:False
+        self.req.headers.update({'content-type':'text/plain;charset=UTF-8',
+            'next-action':'a'*40,'accept':'text/x-component'})
+        self.req.post_data_buffer=b'["org.example.synthetic",2]'
+        self.assertFalse(sb.public_resource(self.req,self.tab,self.url,'more'))
+        self.assertIsNone(sb.public_click(self.req,self.tab,self.url,'more'))
+        self.assertIsNotNone(sb.public_click(self.req,self.tab,self.url,'open'))
+        with patch.object(self.v,'read',return_value=(200,{},b'ok')) as send:
+            self.v.op='more'
+            self.v.handle(self.r)
+            send.assert_not_called()
+            self.v.public_ui=sb.PUBLIC_UI
+            self.v.handle(self.r)
+            self.v.handle(self.r)
+            send.assert_called_once()
+        self.assertEqual(self.v.skipped['post_duplicate'],1)
+        for x in (b'["another.package",2]',b'["org.example.synthetic","delete",2]',
+                  b'{"package":"org.example.synthetic","rating":1,"write":true}',b'"oops"',b'{}'):
+            self.req.post_data_buffer=x
+            self.assertEqual(sb.public_click(self.req,self.tab,self.url,'more'),'arguments')
+        self.req.post_data_buffer=b'["org.example.synthetic",2]'
+        self.req.headers['authorization']='fixture'
+        self.assertEqual(sb.public_click(self.req,self.tab,self.url,'more'),'header')
+        self.req.url='https://example.invalid/reviews'
+        self.assertEqual(sb.public_click(self.req,self.tab,self.url,'more'),'origin')
+
     def test_response_size_fence(self):
         conn=Mock()
         conn.sock.server_hostname='cafebazaar.ir'
@@ -167,7 +198,7 @@ class BoundHTTP(unittest.TestCase):
             self.assertRaises(ValueError,sb.check_proof,dict(m,system_https=dict(v,**change)),rr.CONTROL)
 
 
-def rendered_flow(test):
+def rendered_flow(test,ui=False):
     from routes import html
     from ideayab_engine import review_supervisor as sup, public_page
     b=test.x.browser
@@ -186,6 +217,11 @@ def rendered_flow(test):
         this.disabled=true;this.textContent=this.ariaLabel='""" + public_page.BAZAAR_FINISHED + """'
         this.setAttribute('aria-label',this.textContent)
     }"""
+    if ui:
+        js=js.replace("fetch('/synthetic-text')", "fetch('/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package:'org.example.stock.bazaar',page:2})})")
+        context=patch.object(test.x,'public_ui',sb.PUBLIC_UI,create=True)
+        context.start()
+        test.addCleanup(context.stop)
     initial=initial.replace('</main>','<h2>Next</h2></main><script src="/fixture.js"></script>')
     def fake(v,req):
         report.append((v.op,req.resource_type))
@@ -193,7 +229,7 @@ def rendered_flow(test):
           rr.CONTROL['url']:('<title>Accordion Example</title><iframe src="https://example.invalid/child"></iframe>','text/html'),
           url:(initial,'text/html'),
           'https://cafebazaar.ir/fixture.js':(js,'text/javascript'),
-          'https://cafebazaar.ir/synthetic-text':('One new synthetic observation','text/plain')}[req.url]
+          ('https://cafebazaar.ir/reviews' if ui else 'https://cafebazaar.ir/synthetic-text'):('One new synthetic observation','text/plain')}[req.url]
         raw=body.encode()
         v.size+=len(raw)
         if req.resource_type=='document':
@@ -222,6 +258,8 @@ def rendered_flow(test):
                 test.assertTrue(result and result['status']=='ok',(result and result['status'],report,test.h.transport))
                 test.assertFalse(test.x.windows)
                 test.assertEqual(test.h.transport['system_https']['calls'],2 if test.t['page_action']=='open' else 1)
+                if ui:
+                    test.assertEqual(test.h.transport['system_https']['click_reads'],int(test.t['page_action']=='more'))
                 return result['frame']
             first=run()
             test.assertEqual(len(first['items']),5)

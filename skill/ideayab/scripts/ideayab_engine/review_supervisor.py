@@ -362,6 +362,7 @@ class Supervisor:
                     self.windows[tab]=VerifiedWindow(tab,g['task']['target_url'],g['task']['page_action'],
                         g['max_response_bytes'],turn.limit,lambda: bool(turn.sent) and not self.restricted
                         and not turn.closed and not turn.late(),pin)
+                    self.windows[tab].public_ui=getattr(self,'public_ui',None)
                 except (OSError,ValueError):
                     turn.stop='local_prepare_error'
                     self.restricted='transport_changed'
@@ -515,6 +516,11 @@ class Supervisor:
                 if routing.get('browser_sha256'):
                     from .system_browser import binding
                     require(binding(self,routing['mode'])==routing['browser_sha256'],'changed browser at dispatch')
+                self.public_ui=(rule.get('transit') or {}).get('public_ui')
+                if self.public_ui:
+                    require(routing.get('mode') in ('system-ui','system') and routing.get('browser_sha256')
+                            and isinstance(getattr(self.browser,'_sani_verified',None),dict),
+                            'no verified UI binding')
                 self.require_origin_tls=bool((rule.get('transit') or {}).get('require_origin_tls'))
                 if rule.get('transit'):
                     require(isinstance(self.port,portable.LocalPort),'conditional transit requires native transfer telemetry')

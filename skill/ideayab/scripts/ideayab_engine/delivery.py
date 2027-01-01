@@ -26,7 +26,7 @@ def commands(sub):
         if name=='sani-plan':
             p.add_argument('--output',required=True,help='New prepared config outside the workspace')
             p.add_argument('--review-budget',help='Optional named-store public campaign limits')
-            p.add_argument('--review-route',choices=('auto','local','handoff','system','verified'),default='auto')
+            p.add_argument('--review-route',choices=('auto','local','handoff','system','system-ui','verified'),default='auto')
             p.add_argument('--review-browser',help='Trusted installed browser path or auto for a bound local route')
             p.add_argument('--review-host',help='Approved non-secret host identifier for evidence handoff')
             p.add_argument('--review-exclude',action='append',default=[],metavar='STORE:PACKAGE',
@@ -90,7 +90,7 @@ def contract(cfg, p):
             and d['maximum']==total(p['budget'],d['reviews']), 'budget or store drift')
     r=d['routes']
     require(r==routes.policy(r['mode'],r['host'],r['slots'],r['exclude'],r.get('browser_sha256')), 'route policy drift')
-    if r['mode']=='system':
+    if r['mode'] in ('system','system-ui'):
         require(set(d['reviews'])=={'bazaar'},'system browser covers only public Bazaar review UI')
     for store,spec in d['reviews'].items():
         limits(store,routes.available(spec,store,r))
@@ -136,7 +136,7 @@ def prepare(args,root,load):
     if reserve and not args.review_host and mode=='auto' and (args.review_browser or cfg['intake']['dataset']=='real'):
         from .system_browser import recommend
         mode=recommend() if set(reserve)=={'bazaar'} else 'verified'
-    if mode in ('system','verified'):
+    if mode in ('system','system-ui','verified'):
         from . import system_browser, review_supervisor
         require(reserve and not args.review_host,'explicit local route only')
         with review_supervisor.local_browser(args.review_browser or 'auto') as host:
@@ -195,14 +195,14 @@ def check_child(parent, prior, choice):
     if runtime:
         require(policy['routes']['mode']!='handoff','handoff required')
         h=runtime['host']
-        require(c['listings']==(ids if denied else 'all_eligible') and c['expires_at']==policy['expires_at']
+        require(c['listings']==(ids if denied or policy['routes'].get('public_ui') else 'all_eligible') and c['expires_at']==policy['expires_at']
                 and not runtime['rebuild'] and not runtime['ui_recovery'] and not runtime['replan_expired']
                 and h['queue_sha256']==sel['queue_sha256'] and h['slots']==c['session_limit']
                 and not h['retained'] and runtime['projection_seconds']==1 and runtime['handoff_seconds']==0,
                 'unexpected local route options')
         if proof:
             require(h['probe_sha256']==proof['probe_sha256'],'local browser changed')
-            require(runtime.get('transit')==_transit(store,ids,proof),'changed route check')
+            require(runtime.get('transit')==_transit(store,ids,proof,policy['routes']),'changed route check')
         else:
             require('transit' not in runtime,'missing route proof')
     else:
@@ -247,13 +247,13 @@ class DerivedCampaign(dict):
     """An internal derivation. Untrusted CLI choice files are plain dicts."""
 
 
-def _transit(store,ids,proof):
+def _transit(store,ids,proof,route):
     if store!='bazaar':
         return None
     from .review_transit import POLICY
     if proof.get('kind')=='charged_origin' or proof.get('measurement',{}).get('system_https'):
         return dict(policy=POLICY,first=ids[0],fallback=None,host_sha256=proof['host_sha256'],
-                    require_origin_tls=True)
+                    require_origin_tls=True,**({'public_ui':route['public_ui']} if 'public_ui' in route else {}))
     return dict(policy=POLICY,first=ids[0],fallback=ids[1] if len(ids)>1 else None,
                 host_sha256=proof['host_sha256'])
 
@@ -279,8 +279,8 @@ def derive(state,queue,store,probe,approval,*,proof=None,managed=None):
         rt=dict(policy=review_runtime.VERSION,host=probe,rebuild=[],ui_recovery=False,
                 replan_expired=False,projection_seconds=1,handoff_seconds=0)
         if proof and store=='bazaar':
-            rt['transit']=_transit(store,ids,proof)
-        if parent['routes']['exclude']:
+            rt['transit']=_transit(store,ids,proof,parent['routes'])
+        if parent['routes']['exclude'] or parent['routes'].get('public_ui'):
             rule['listings']=ids
         rule.update(runtime=rt,session_limit=probe['slots'])
     cap=limits(store,spec)
@@ -317,11 +317,11 @@ def review(args,root,cfg,load):
               owner_choices=0,approval_sha256=args.approve_plan,automatic_replay=False)
     renewal=getattr(args,'approve_control_renewal',None)
     if renewal is not None:
-        require(ids and routing['mode']=='system' and not args.review_preview and not args.start_handoff
+        require(ids and routing['mode'] in ('system','system-ui') and not args.review_preview and not args.start_handoff
                 and not args.host_proof and not args.host_capabilities and
                 routes.amendment_for(root,parent,q,store,ids)['approval_sha256']==renewal,
                 'explicit control amendment approval required')
-    if args.review_preview and ids and routing['mode']=='system' and routes._paths(root,args.approve_plan,store)[0].exists():
+    if args.review_preview and ids and routing['mode'] in ('system','system-ui') and routes._paths(root,args.approve_plan,store)[0].exists():
         meta['control_spent']=True
         try:
             amendment=routes.amendment_for(root,parent,q,store,ids)

@@ -147,7 +147,7 @@ def check_receipt(row,b):
                 fp((m.get('transport') or {}).get('host'))==policy(b)['transit']['host_sha256'],
                 'transport host drift')
         from .system_browser import check_receipt
-        check_receipt(row,m['transport'])
+        check_receipt(row,m['transport'],policy(b)['transit'].get('public_ui'))
     if m['dispatch_at']:
         require(rc.instant(row['started_at'])<=rc.instant(m['dispatch_at'])<
                 min(rc.deadline(b),rc.instant(row['started_at'])+timedelta(seconds=row['max_seconds'])),

@@ -80,7 +80,10 @@ class Trace:
 
 def validate(rule,tasks,provider):
     check=rule['transit']
-    require(type(check) is dict and set(check)-{'require_origin_tls'}=={'policy','first','fallback','host_sha256'}
+    from .system_browser import PUBLIC_UI
+    require(type(check) is dict and ('public_ui' not in check or
+            check['public_ui']==PUBLIC_UI and check.get('require_origin_tls') is True)
+            and set(check)-{'require_origin_tls','public_ui'}=={'policy','first','fallback','host_sha256'}
             and ('require_origin_tls' not in check or
                  (check['require_origin_tls'] is True and check['fallback'] is None))
             and check['policy']==POLICY and provider=='bazaar'
@@ -96,9 +99,20 @@ def validate(rule,tasks,provider):
             'independent check must be a distinct authorized new open')
 
 
-def contract(s,provider,rule,waiting):
+def contract(s,provider,rule,waiting,cohort_ids=None):
     check=rule['transit']
     ids={check['first'],check['fallback']}-{None}
+    if check.get('public_ui'):
+        route=s['plan'].get('delivery',{}).get('routes',{})
+        denied=set(route.get('exclude',[]))
+        attempted={r['task']['listing_id'] for r in s['receipts'] if r['task'].get('page_action')}
+        require(route.get('mode') in ('system-ui','system') and check['host_sha256']==route['browser_sha256']
+            and not waiting.get(provider) and not any(x['status']=='interrupted_unknown' for x in s['receipts']
+                if x['task']['provider']==provider) and not any(x.get('route_gate',{}).get('halted') for x in s['receipts']
+                if x['task']['provider']==provider),'unverified or unresolved route')
+        cohort=cohort_ids
+        require(type(cohort) is list and not (set(cohort)&(denied|attempted)),
+                'public UI requires a fresh exact cohort')
     prior=waiting.get(provider)
     require(provider not in s['blocked_providers']+s['unavailable_providers']
             and not any(r['task'].get('page_action') and r['task']['listing_id'] in ids for r in s['receipts']),
