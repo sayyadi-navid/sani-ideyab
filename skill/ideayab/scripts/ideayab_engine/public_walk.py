@@ -207,8 +207,12 @@ def proposal(s,candidates,sel):
     from . import review_campaign as campaign
     mode = 'review_campaign' in sel
     if s['plan']['scope']['dataset']=='real' and evidence:
-        require(mode and sel['review_campaign'].get('runtime'),
-                'new real reviewed plans require the continuous runtime preflight')
+        c=sel.get('review_campaign',{})
+        approved=(s['plan'].get('delivery') or {}).get('routes',{})
+        host=c.get('handoff') or {}
+        require(mode and (c.get('runtime') or (host and approved.get('host')
+                and approved.get('mode') in ('auto','handoff') and approved['host']==host.get('host'))),
+                'new real reviews require a verified runner or an explicitly scoped host')
     eligible_count=len(candidates)
     if mode:
         candidates=campaign.scope(sel,candidates)

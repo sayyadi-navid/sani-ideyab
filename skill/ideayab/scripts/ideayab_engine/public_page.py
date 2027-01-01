@@ -99,11 +99,16 @@ class Sections(HTMLParser):
         if tag == 'main':
             self.mains += 1
         n = dict(parent, tag=tag, bad=bad, main=tag=='main' or parent.get('main'), slot=None)
+        # A summary can contain the same words as a user review, a pager or
+        # an end marker. Exclude its entire subtree from the evidence scope.
+        if st=='myket' and 'review-summary-wrapper' in classes:
+            n['inert']=True
+            n.pop('capture',None)
         if tag in BREAK and parent.get('capture') is not None:
             parent['capture'].append('\n')
         if tag in VOID:
             return
-        if parent.get('group') and not parent.get('inert') and not bad and tag in ('button','a'):
+        if parent.get('group') and not n.get('inert') and not bad and tag in ('button','a'):
             slot=parent.get('review')
             n['control']=dict(label=a.get('aria-label',''),href=a.get('href'),
                 button=tag=='button',index=len(self.reviews)-1 if slot is not None else None,

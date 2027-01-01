@@ -13,7 +13,9 @@ POLICY='review-transit/1'
 ERRORS=('ERR_EMPTY_RESPONSE','ERR_CONNECTION_CLOSED','ERR_CONNECTION_RESET',
         'ERR_CONNECTION_REFUSED','ERR_NAME_NOT_RESOLVED','ERR_TIMED_OUT',
         'ERR_PROXY_CONNECTION_FAILED','ERR_TUNNEL_CONNECTION_FAILED','ERR_ABORTED',
-        'ERR_CERT_AUTHORITY_INVALID','ERR_NETWORK_CHANGED','ERR_INTERNET_DISCONNECTED')
+        'ERR_CERT_AUTHORITY_INVALID','ERR_CERT_COMMON_NAME_INVALID','ERR_CERT_DATE_INVALID',
+        'ERR_CERT_REVOKED','ERR_CERT_INVALID','ERR_SSL_PROTOCOL_ERROR',
+        'ERR_NETWORK_CHANGED','ERR_INTERNET_DISCONNECTED')
 
 
 def browser_error(exc):
@@ -185,7 +187,14 @@ def transitions(check,rows):
             unknown+=1
             cause=r['attempt_id']
             verified=None
-            if unknown>=2 or not fallback or not r.get('runtime',{}).get('dispatch_at'):
+            failure=(r.get('observed_error') or ((r.get('runtime',{}).get('transport')
+                     or {}).get('document',{}).get('failure')))
+            if failure and failure.startswith(('ERR_CERT_','ERR_SSL_')):
+                reason='route_tls_failed'
+            elif failure in ('ERR_PROXY_CONNECTION_FAILED','ERR_TUNNEL_CONNECTION_FAILED',
+                             'ERR_INTERNET_DISCONNECTED','ERR_NAME_NOT_RESOLVED'):
+                reason='route_transport_failed'
+            elif unknown>=2 or not fallback or not r.get('runtime',{}).get('dispatch_at'):
                 reason='route_unknown_limit' if unknown>=2 else 'route_unverified'
             else:pending,fallback=fallback,None
         elif pending:

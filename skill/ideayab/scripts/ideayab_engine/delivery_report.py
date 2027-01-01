@@ -50,7 +50,7 @@ def brief(value, limit=70):
     return text if len(text) <= limit else text[:limit-1] + '…'
 
 
-def draft(receipt,model=None):
+def draft(receipt,model=None,diagnostics=None):
     """Factual fallback. Never synthesize attributed conclusions from a sample."""
     fa = pages.fa
     roles = dict(zip(pages.ORDER,pages.ROLE))
@@ -103,6 +103,21 @@ def draft(receipt,model=None):
     box('وضعیت پرونده', 'وضعیت ثبت‌شده و دلیل توقف در رسید زیر آمده است. نبود کنترل ادامه به‌تنهایی شاهد انتهای نظرها نیست.')
     table(['Status','Stop reason','Gate'],[[receipt['status'],str(receipt['stop_reason'] or '-'),str(gates)]],[27,55,18],48)
     note('پوشش نامشخص باید در تصمیم نهایی باقی بماند. دفتر همراه سند شامل فهرست کامل شناسه‌ها و وضعیت‌های ثبت‌شده است.')
+    if diagnostics:
+        labels={'restricted':'محدودیت منبع','unresolved':'نتیجهٔ نامعلوم','observed':'مشاهده ثبت شد',
+                'probe_hold':'توقف مسیر','no_verified_next':'ادامه پیدا نشد','pending':'در انتظار'}
+        new('پوشش نظرها','مسیر تعاملی هر فروشگاه','کنترل اتصال، دریافت صفحه و پایان فهرست جداگانه بررسی می‌شوند.')
+        table(['منبع','وضعیت','صفحه','اقدام','ادامهٔ موفق','پایان'],
+              [[source[k],labels[v['route']],fa(v['profiles']),fa(v['requests']),
+                fa(v['successful_continuations']),fa(v['explicit_ends'])] for k,v in sorted(diagnostics.items())],
+              [16,26,13,13,18,14])
+        for k,v in sorted(diagnostics.items()):
+            tls={'not_run':'اجرا نشد','pass':'موفق','hold':'ناموفق','unresolved':'نتیجه نامعلوم',
+                 'unverified':'تأیید نشد'}.get(v['tls'],'خطای گواهی' if 'CERT' in v['tls'] else 'خطای اتصال')
+            box(source[k]+'، کنترل اتصال '+tls,
+                fa(v['no_control'])+' صفحه بدون کنترل ادامه و '+fa(v['missing'])+
+                ' صفحه بدون بخش نظر ثبت شد. تعداد اقدام با نتیجهٔ نامعلوم '+fa(v['unresolved'])+' است.')
+        note('هر پایان فقط به همان محصول مربوط است. نمایش خلاصه یا دیده نشدن دکمه، پایان فهرست را ثابت نمی‌کند.')
     new('رقابت','نقش‌های پیشنهادی برای بررسی','غربال بر اساس شرح منتشرشده است. تأیید قابلیت نیازمند آزمون مستقل است.')
     counts = Counter(x['application'] for x in good)
     table(['نقش اولیه','صفحه','بازار','مایکت'],
@@ -137,7 +152,7 @@ def draft(receipt,model=None):
     box('شرط تصمیم','اگر شواهد مخالف نتیجه را تغییر می‌دهد، اولویت و معیار پذیرش را دوباره بررسی کنید. هیچ قابلیت یا تصمیم قطعی از جمع تعداد نظرها نتیجه نشده است.')
     table(['Receipt SHA-256'],[[receipt['receipt_sha256']]],[100],43)
     note('شناسهٔ رسید به همهٔ جدول‌ها و متن‌های همین نوبت متصل است. این سند هیچ مجوز اجرا، ساخت محصول، انتشار یا دسترسی تازه‌ای ایجاد نمی‌کند.')
-    ledger = dict(listings=entries, worklist=rows, full=reviews, selected=selected,
+    ledger = dict(review_routes=diagnostics or {},listings=entries, worklist=rows, full=reviews, selected=selected,
                   evidence_sha256=cov['evidence_sha256'], coverage=work.get('coverage'),
                   status=receipt['status'], stop_reason=receipt.get('stop_reason'))
     return book,ledger
@@ -168,7 +183,9 @@ def deliver(root, args, load, expected=None):
         from . import delivery_analysis as da
         if analysis is not None:
             model = da.build(receipt,analysis)
-        key = fingerprint([digest,style,editorial,analysis])
+        from .review_route import report_status
+        diagnostics=report_status(root,receipt) if editorial is None else {}
+        key = fingerprint([digest,style,editorial,analysis,diagnostics])
         dest = root/('report-'+key[:20])
         if not dest.exists():
             if editorial is not None:
@@ -178,7 +195,7 @@ def deliver(root, args, load, expected=None):
                         font_regular=args.font_regular,font_bold=args.font_bold)
                 product.run(opts,lambda k: {'receipt':receipt,'plan':editorial}[k])
             else:
-                book, ledger = draft(receipt,model)
+                book, ledger = draft(receipt,model,diagnostics)
                 assets = pages.assets(args.font_regular,args.font_bold,None)
                 require([file_id(f)['sha256'] for f in assets] == style['assets_sha256'], 'style changed')
                 content = {PDF:pages.print_document(book,assets),
@@ -219,7 +236,7 @@ def deliver(root, args, load, expected=None):
             html=str(dest/HTML),pdf_sha256=manifest['files'][PDF]['sha256'],
             inspected=result,receipt_sha256=digest,stage=receipt['status'],
             stop_reason=receipt.get('stop_reason'),used_requests=receipt['used_requests'],
-            coverage_gate=receipt['coverage']['gate_status'],reviewed=editorial is not None or model is not None,
+            review_routes=diagnostics,coverage_gate=receipt['coverage']['gate_status'],reviewed=editorial is not None or model is not None,
             model_sha256=manifest.get('model_sha256'),
             further_collection_authorized_by_report=False)
 

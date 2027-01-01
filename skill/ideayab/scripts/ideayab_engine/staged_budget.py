@@ -380,8 +380,16 @@ def add_batch(state, delta, approval):
         batch['started_at']=campaign.utc().isoformat()
         if state['plan']['scope']['dataset']=='real':
             from .review_runtime import policy
-            require(policy(batch) and campaign.instant(policy(batch)['host']['checked_at'])<=campaign.utc(),
-                    'a new real campaign requires an offline host probe and a continuous runner')
+            from .handoff import policy as handoff
+            host=handoff(batch)
+            if host:
+                from .delivery import check_child
+                check_child(state['plan'],state['research110']['batches'],approval)
+                require(approval.get('route_proof') and campaign.instant(host['checked'])<=campaign.utc(),
+                        'host evidence required before real dispatch')
+            else:
+                require(policy(batch) and campaign.instant(policy(batch)['host']['checked_at'])<=campaign.utc(),
+                        'a new real campaign requires an offline host probe and a continuous runner')
         require(campaign.seconds_left(batch,batch['started_at'])>=state['research18']['policy']['min_timeout'],
                 'campaign expired or too short to activate')
     batch['batch_sha256'] = fingerprint(batch)

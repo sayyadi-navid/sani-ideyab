@@ -242,5 +242,114 @@ class Routes(unittest.TestCase):
             with self.assertRaises(ValueError):
                 readiness.secure_io.checked(binary)
 
+class RouteHealth(unittest.TestCase):
+    """No sockets, no live approvals, no secrets. Exercise the installed engine."""
+    def setUp(self):
+        from ideayab_engine import review_route as route,review_campaign as rc
+        self.route=route
+        self.now=rc.utc()
+        self.plan=dict(approval_sha256='e'*64,delivery=dict(
+            routes=route.policy('auto','native',2),reviews={'bazaar':{}},
+            issued_at=(self.now-__import__('datetime').timedelta(seconds=30)).isoformat(),
+            expires_at=(self.now+__import__('datetime').timedelta(hours=1)).isoformat()))
+        self.spec=dict(requests=17,seconds=700,wall_seconds=900,records=1800,bytes=8000000)
+
+    def test_explicit_control_is_inside_cap(self):
+        r=self.route.estimate(self.spec,'bazaar',profiles=8)
+        self.assertEqual(r['minimum_store_actions'],16)
+        self.assertEqual(r['shortfall'],0)
+        self.assertEqual(r['available_after_probe']['requests'],16)
+        self.assertFalse(r['end_guaranteed'])
+        small=self.route.estimate(dict(self.spec,requests=14),'bazaar',profiles=8)
+        self.assertEqual(small['shortfall'],3)
+        self.assertRaises(ValueError,self.route.available,dict(self.spec,requests=2),'bazaar')
+
+    def test_reestimate_actual_queue(self):
+        r=self.route.estimate(self.spec,'bazaar',[dict(page_action='open',visible_control=None),
+               dict(page_action='open',visible_control={'index':1})])
+        self.assertEqual(r['minimum_store_actions'],4)
+        self.assertEqual(r['cost_by_operation']['estimated_actions'],{'open':2,'expand':1,'more':1})
+
+    def test_transport_choice_is_pre_dispatch_and_host_bound(self):
+        from ideayab_engine.handoff import SIGNALS
+        route=self.plan['delivery']['routes']
+        caps=dict(host='native',slots=2,queue='q',checked=self.now.isoformat(),
+                  signals=dict.fromkeys(SIGNALS,'SUPPORTED'))
+        self.assertEqual(self.route.choose(route,caps,'q',2),'handoff')
+        self.assertEqual(self.route.choose(route,caps,'other',2),'local')
+        self.assertEqual(self.route.choose(route,dict(caps,slots=1),'q',2),'local')
+        caps['signals']['tls']='UNKNOWN'
+        self.assertEqual(self.route.choose(dict(route,mode='handoff'),caps,'q',2),'hold')
+        self.assertRaises(ValueError,self.route.select,dict(route,mode='local'),True)
+        self.assertRaises(ValueError,self.route.policy,'auto','https://invalid.example/',2)
+
+    def test_control_slot_and_rejection_are_durable(self):
+        import tempfile
+        from pathlib import Path
+        route=self.route
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d).resolve()
+            with patch.dict('os.environ',{'IDEAYAB_OUTPUT_ROOT':str(root)}):
+                ticket=route.issue(root,self.plan,'a'*64,'bazaar',['first'],'local')
+                result=route.finish(root,ticket,dict(status='HOLD',reason='timeout'),'0'*64)
+                self.assertRaises((ValueError,FileExistsError),route.issue,root,self.plan,'b'*64,'bazaar',['second'],'local')
+                self.assertRaises((ValueError,FileExistsError),route.finish,root,ticket,{},'0'*64)
+                self.assertRaises(ValueError,route.validate_proof,result,self.plan,'a'*64,'bazaar',['first'],'local')
+
+    def test_failed_control_cannot_authorize_store(self):
+        from unittest.mock import MagicMock
+        host=MagicMock()
+        page=host.browser.new_context.return_value.new_page.return_value
+        page.goto.side_effect=RuntimeError('net::ERR_CERT_AUTHORITY_INVALID [sensitive]')
+        result=self.route.tls_check(host)
+        self.assertEqual(result['status'],'HOLD')
+        self.assertEqual(result['reason'],'ERR_CERT_AUTHORITY_INVALID')
+        self.assertNotIn('sensitive',str(result))
+        self.assertEqual(result['store_requests'],0)
+        self.assertFalse(host.browser.new_context.call_args.kwargs.get('ignore_https_errors',False))
+        page.goto.assert_called_once()
+
+    def test_unknown_stops_same_target_and_defers_everything_except_one_other_open(self):
+        from ideayab_engine.review_transit import transitions, POLICY
+        from ideayab_engine.models import fingerprint
+        check=dict(provider='bazaar',prior_unknown=None,first='a',fallback='b',host_sha256=fingerprint({}))
+        error=dict(status='interrupted_unknown',attempt_id='e',task=dict(provider='bazaar',listing_id='a',page_action='open'),
+                   runtime=dict(dispatch_at='time'),observed_error='ERR_EMPTY_RESPONSE')
+        b=dict(error,task=dict(error['task'],listing_id='b'),attempt_id='other')
+        self.assertEqual(list(transitions(check,[error]))[-1]['pending'],'b')
+        self.assertEqual(list(transitions(check,[error,error]))[-1]['reason'],'route_scope_mismatch')
+        self.assertEqual(list(transitions(check,[error,b]))[-1]['reason'],'route_unknown_limit')
+        accepted=dict(b,status='ok',public_window={'state':'more','control':{'label':'x'}},
+          runtime=dict(dispatch_at='time',transport=dict(policy=POLICY,host={},incomplete=False,restricted_status=None,
+              document=dict(status=200,request_ms=1,response_ms=10),window_ms=12,events=dict(request=1,response=1))))
+        verified=list(transitions(check,[error,accepted]))[-1]
+        self.assertEqual(verified['verified_by'],'other')
+        self.assertIsNone(verified['pending'])
+        self.assertTrue(list(transitions(check,[dict(error,status='blocked')]))[-1]['halted'])
+        self.assertEqual(list(transitions(check,[dict(error,observed_error='ERR_CERT_AUTHORITY_INVALID')]))[-1]['reason'],
+                         'route_tls_failed')
+
+    def test_restriction_is_not_cross_store_permission(self):
+        s=dict(status='awaiting_user',selection=None,inflight=None,blocked_providers=['bazaar'],
+               unavailable_providers=[],stop_reason='source_access_restricted',
+               receipts=[dict(status='blocked',task=dict(provider='bazaar',page_action='open'))],
+               research110=dict(batches=[{}]))
+        self.assertFalse(self.route.permitted(s,'bazaar'))
+        self.assertTrue(self.route.permitted(s,'myket'))
+        s['inflight']={'pending':True}
+        self.assertFalse(self.route.permitted(s,'myket'))
+
+    def test_summary_is_neither_a_rating_nor_a_pager_nor_a_terminal(self):
+        from ideayab_engine import public_page
+        original=html('myket','Ledger','https://myket.ir/app/org.example.stock')
+        summary=('<div class="review-summary-wrapper"><button>همه نظرات</button>'
+                 '<span role="status">همهٔ نظرها نمایش داده شد</span><span class="expand-btn">بیشتر</span></div>')
+        extra=original.replace('<div class="comment-wrapper">',summary+'<div class="comment-wrapper">')
+        parse=lambda body:public_page.Sections('myket','org.example.stock',body)
+        self.assertEqual(list(parse(original).visible()),list(parse(extra).visible()))
+        self.assertEqual(parse(extra).navigation()['state'],'no_public_next_observed')
+        self.assertEqual(parse(extra).controls,[])
+
+
 if __name__=='__main__':
     unittest.main(verbosity=2)

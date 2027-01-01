@@ -1,0 +1,300 @@
+"""One parent grant, mutually exclusive transports and a bounded TLS check.
+
+The check consumes one logical action before any store interaction. It never
+qualifies a store. A separate public open must establish the actual surface.
+"""
+from datetime import timedelta
+import json
+import re
+import secrets
+import time
+
+from . import handoff, review_campaign as rc, review_transit as transit
+from . import secure_io as io
+from .execution import require
+from .models import fingerprint as fp, canonical_json
+
+VERSION = 'review-route/1'
+CONTROL = dict(url=handoff.URL, method='GET', requests=1, seconds=15,
+               wall_seconds=30, bytes=262144, redirects=0, retries=0)
+PROTOCOLS = ('TLS 1.2', 'TLS 1.3')
+IDENTITY = re.compile(r'[a-zA-Z0-9._-]{1,80}')
+
+
+def policy(mode, host, slots):
+    require(mode in ('auto', 'local', 'handoff') and type(slots) is int and 1 <= slots <= 16,
+            'invalid browser policy')
+    require((host is None or isinstance(host, str) and IDENTITY.fullmatch(host))
+            and (mode != 'handoff' or host) and (mode != 'local' or host is None),
+            'provide a trusted host identity for handoff')
+    return dict(schema=VERSION, mode=mode, host=host, slots=slots, control=dict(CONTROL),
+                independent_check='one_distinct_bazaar_open', retry=False,
+                store_scope='current_reviewed_queue', cross_route_after_dispatch=False)
+
+
+def available(spec, store):
+    # Never increase an operator-specified cap to pay for a diagnostic.
+    left = {k: v - CONTROL.get(k, 0) for k, v in spec.items()}
+    require(left['requests'] >= (2 if store == 'bazaar' else 1)
+            and left['seconds'] >= 1 and left['wall_seconds'] >= left['seconds']
+            and left['bytes'] > 0, 'allow a TLS check and usable review capacity')
+    return left
+
+
+def estimate(spec, store, tasks=None, history=(), profiles=None):
+    cap = available(spec, store)
+    actual = tasks is not None
+    n = len(tasks) if actual else profiles
+    units = 2 if store == 'bazaar' else 1
+    minimum = sum(1 + int(t['page_action']=='open' and store=='bazaar') for t in tasks) if actual else n * units
+    forecast = rc.forecast(history, tasks, store) if actual else None
+    return dict(basis='eligible_queue' if actual else 'if_every_candidate_needs_a_fresh_tab',
+                candidates=n, minimum_store_actions=minimum, diagnostic_actions=1 if n else 0,
+                available_after_probe=cap, shortfall=max(0, minimum-cap['requests']),
+                whole_first_pass_fits_count=minimum<=cap['requests'],
+                possible_fresh_pairs=cap['requests']//units, depth='unknown',
+                end_guaranteed=False, cost_by_operation=forecast, automatic_increase=False)
+
+
+def tasks_for(s, queue, store):
+    from .public_walk import scheduled
+    # Match the order of the verified proposal, including direct/substitute rotation.
+    ready = {r['listing_id'] for r in queue['rows']
+             if r['store']==store and r['status']=='awaiting_approval'}
+    return [t for t in scheduled(s, queue['source']) if t['provider']==store
+            and t['listing_id'] in ready and t['page_action']=='open' and not t.get('session')]
+
+
+def permitted(s, store):
+    """Only independent, explicitly budgeted stores can advance after a closed incident."""
+    ok = {'approved_tranche_finished','host_tranche_finished'}
+    if s['stop_reason'] not in ok:
+        if s['stop_reason'] not in {'interrupted_unknown','source_access_restricted',
+                'route_unknown_limit','route_unverified','route_tls_failed',
+                'independent_check_unavailable','route_transport_failed'}:
+            return False
+        if not s['receipts'] or not s['receipts'][-1]['task'].get('page_action'):
+            return False
+        if s['receipts'][-1]['task']['provider']==store:
+            return False
+    return (s['status']=='awaiting_user' and not s['inflight'] and not s['selection']
+            and store not in s['blocked_providers']+s['unavailable_providers']
+            and not any(r['status']=='interrupted_unknown' and
+                        (r['task']['provider']==store or not r['task'].get('page_action'))
+                        for r in s['receipts'])
+            and not any(store in b['approval']['plan']['selection']['providers']
+                        for b in s['research110']['batches'][1:]))
+
+
+def select(route, managed=False):
+    if managed:
+        require(route['mode']!='local' and route['host'], 'unapproved handoff host')
+        return 'handoff'
+    require(route['mode']!='handoff','managed host proof required')
+    return 'local'
+
+
+def _paths(root, parent, store):
+    key = fp([VERSION, parent, store])
+    return tuple(root/('tls-'+key+'-'+s+'.json') for s in ('reserved','receipt'))
+
+
+def issue(root, parent, queue, store, ids, kind):
+    d = parent['delivery']
+    route = d['routes']
+    select(route, kind=='handoff')
+    start = rc.utc()
+    deadline = start+timedelta(seconds=CONTROL['wall_seconds'])
+    require(store in d['reviews'] and ids and rc.instant(d['issued_at'])<=start
+            and deadline < rc.instant(d['expires_at']), 'no time for secure preflight')
+    ticket = dict(schema=VERSION, parent=parent['approval_sha256'], queue=queue, store=store,
+                  provider=kind, host=route['host'] if kind=='handoff' else None,
+                  scope=ids, nonce=secrets.token_hex(16), issued=start.isoformat(),
+                  deadline=deadline.isoformat(), control=CONTROL)
+    path,_ = _paths(root,ticket['parent'],store)
+    # Exclusive durable creation precedes any I/O. A lost result cannot be reissued.
+    require(not path.exists(),'route control already reserved; use the existing receipt or pause')
+    io.publish(path, canonical_json(ticket).encode())
+    return ticket
+
+
+def tls_check(host, timeout=15):
+    """One document in this browser, no other requests, redirects, JS or downloads."""
+    before = time.monotonic()
+    ctx = None
+    issued = []
+    rejected = []
+    result = dict(status='HOLD', reason='browser_unavailable', protocol=None,
+                  http=None, response_bytes=None, store_health='UNKNOWN', replay=False)
+    try:
+        ctx = host.browser.new_context(service_workers='block', accept_downloads=False,
+                                       java_script_enabled=False)
+        page = ctx.new_page()
+
+        def bound(route):
+            req = route.request
+            if (not issued and req.is_navigation_request() and req.frame==page.main_frame
+                and req.method=='GET' and req.url==CONTROL['url']
+                and req.redirected_from is None and time.monotonic()-before<timeout):
+                issued.append(True)
+                return route.continue_()
+            if req.is_navigation_request():
+                rejected.append(True)
+            return route.abort()
+
+        ctx.route('**/*',bound)
+        left = int(1000*(timeout-(time.monotonic()-before)))
+        require(0 < left <= 1000*CONTROL['seconds'],'TLS budget expired')
+        doc = page.goto(CONTROL['url'], wait_until='domcontentloaded', timeout=left)
+        result['http'] = doc.status if doc else None
+        if not doc or doc.status!=200 or doc.url!=CONTROL['url'] or page.url!=doc.url or rejected:
+            result['reason']='restricted' if doc and doc.status in (401,403,429) else 'unexpected_document'
+        else:
+            proto=(doc.security_details() or {}).get('protocol')
+            size=doc.request.sizes()['responseBodySize']
+            result['response_bytes']=size
+            if (len(issued)==1 and proto in PROTOCOLS and 0<size<=CONTROL['bytes']
+                    and 'Accordion Example' in page.title() and len(ctx.pages)==1):
+                result.update(status='PASS',reason='verified_https_document',protocol=proto)
+            else:
+                result['reason']='unverified_https_document'
+    except Exception as exc:
+        result.update(status='HOLD',reason=transit.browser_error(exc))
+    finally:
+        if ctx is not None:
+            try:
+                ctx.close()
+            except Exception:
+                result.update(status='HOLD',reason='context_close_failed')
+    elapsed = time.monotonic()-before
+    if elapsed > timeout:
+        result.update(status='HOLD',reason='timeout')
+    return dict(result,requests=len(issued),elapsed_ms=round(elapsed*1000),store_requests=0)
+
+
+def finish(root, ticket, measurement, identity, probe_sha256=None):
+    path,dest = _paths(root,ticket['parent'],ticket['store'])
+    require(json.loads(io.read_bytes(path,65536))==ticket,'invalid route reservation')
+    now = rc.utc()
+    if not rc.instant(ticket['issued'])<=now<rc.instant(ticket['deadline']):
+        measurement=dict(measurement,status='HOLD',reason='expired_control')
+    v = dict(ticket=ticket, measurement=measurement, host_sha256=identity, checked=now.isoformat(),
+             probe_sha256=probe_sha256)
+    io.publish(dest,canonical_json(v).encode())
+    return v
+
+
+def validate_proof(proof, parent, queue, store, ids, kind, fresh=False):
+    d=parent['delivery']
+    t=proof['ticket']
+    m=proof['measurement']
+    route=d['routes']
+    select(route,kind=='handoff')
+    start=rc.instant(t['issued'])
+    expiry=rc.instant(t['deadline'])
+    when=rc.instant(proof['checked'])
+    require(t['schema']==VERSION and t['parent']==parent['approval_sha256']
+            and t['queue']==queue and t['provider']==kind and t['store']==store
+            and t['control']==CONTROL and t['scope']==ids and len(t['nonce'])==32
+            and t['host']==(route['host'] if kind=='handoff' else None)
+            and rc.instant(d['issued_at'])<=start<=when<expiry<rc.instant(d['expires_at'])
+            and expiry-start==timedelta(seconds=CONTROL['wall_seconds'])
+            and re.fullmatch('[0-9a-f]{64}',proof['host_sha256'])
+            and m['status']=='PASS' and m['http']==200 and m['protocol'] in PROTOCOLS
+            and m['requests']==1 and m['store_requests']==0
+            and type(m['elapsed_ms']) is int and 0<=m['elapsed_ms']<=CONTROL['seconds']*1000
+            and type(m['response_bytes']) is int and 0<m['response_bytes']<=CONTROL['bytes']
+            and m['store_health']=='UNKNOWN' and m['replay'] is False,
+            'unverified browser route')
+    if fresh:
+        require(0 <= (rc.utc()-when).total_seconds() <= 120,'expired route health')
+
+
+def local_proof(host, root, parent, queue, store, ids, probe):
+    info=transit.host_info(host.browser,host.identity)
+    t=issue(root,parent,queue,store,ids,'local')
+    return finish(root,t,tls_check(host),fp(info),probe['probe_sha256'])
+
+
+def handoff_proof(root, parent, queue, store, ids, report):
+    path,_=_paths(root,parent['approval_sha256'],store)
+    t=json.loads(io.read_bytes(path,65536))
+    h=report['capability']
+    m=report['measurement']
+    require(t['provider']=='handoff' and t['queue']==queue and t['scope']==ids
+            and report['ticket_sha256']==fp(t) and t['host']==h['host']
+            and set(h)=={'schema','host','queue','signals','sessions','checked','proof'}
+            and h['queue']==queue and set(h['sessions'])==set(ids)
+            and h['proof']==fp([fp(t),h['host'],h['checked'],h['sessions'],h['signals'],m])
+            and rc.instant(t['issued'])<=rc.instant(h['checked'])<=rc.utc()
+            and set(m)=={'status','reason','protocol','http','response_bytes','store_health',
+                         'replay','requests','elapsed_ms','store_requests'}
+            and m['reason']=='verified_https_document','unverified managed host observation')
+    proof=finish(root,t,m,fp(h))
+    validate_proof(proof,parent,queue,store,ids,'handoff',fresh=True)
+    return proof,h
+
+
+def choose(route, capabilities, queue, slots):
+    """Select before reserving, from explicit, current, local host signals only."""
+    from . import portable
+    if route['mode']=='local':
+        return 'local'
+    if capabilities and route['host']:
+        now=rc.utc()
+        if (capabilities.get('host')==route['host'] and capabilities.get('queue')==queue
+            and type(capabilities.get('slots')) is int and capabilities['slots']>=slots
+            and 0 <= (now-rc.instant(capabilities['checked'])).total_seconds() <= 120
+            and portable.readiness('handoff','review',capabilities.get('signals',{}))==portable.YES):
+            return 'handoff'
+    return 'local' if route['mode']=='auto' else 'hold'
+
+
+def report_status(root, receipt):
+    """Non-authoritative projection. Include spent but unresolved diagnostic slots."""
+    stores=(receipt.get('delivery_policy') or {}).get('reviews',{})
+    history=receipt['receipts']
+    if not stores or not history:
+        return {}
+    parent=history[0].get('budget_authority',{}).get('approval_sha256')
+    if not parent:
+        return {}
+    out={}
+    for store in stores:
+        a,b=_paths(root,parent,store)
+        probe='not_run'
+        if a.exists():
+            probe='unresolved'
+            if b.exists():
+                try:
+                    record=json.loads(io.read_bytes(b,65536))
+                    if record['ticket']==json.loads(io.read_bytes(a,65536)):
+                        x=record['measurement']
+                        if x['reason']=='verified_https_document' and x['status']=='PASS':
+                            probe='pass'
+                        elif x['reason'] in transit.ERRORS:
+                            probe=x['reason']
+                        else:
+                            probe='hold'
+                except (KeyError,ValueError,TypeError):
+                    probe='unverified'
+        rows=[r for r in history if r['task']['provider']==store]
+        roots=[r for r in rows if r['task']['stage']=='profile' and r.get('public_window')]
+        steps=[r for r in rows if r['task'].get('page_action')]
+        unknown=sum(r['status']=='interrupted_unknown' for r in steps)
+        ended={r['task']['listing_id'] for r in steps if r['status']=='ok'
+               and (r.get('public_window') or {}).get('state')=='explicit_end'
+               and not r['public_window'].get('continuity_gap') and not r.get('public_overflow')
+               and r['task']['page_action']=='more'}
+        restricted=store in receipt.get('blocked_providers',[])
+        status=('restricted' if restricted else 'unresolved' if unknown else
+                'observed' if any(r['status']=='ok' for r in steps) else
+                'probe_hold' if probe not in ('not_run','pass') else
+                'no_verified_next' if not any(r['public_window'].get('control') for r in roots) else 'pending')
+        out[store]=dict(tls=probe,route=status,requests=len(steps),unresolved=unknown,
+            successful_continuations=sum(r['task']['page_action']=='more' and r['status']=='ok' for r in steps),
+            explicit_ends=len(ended),profiles=len(roots),
+            missing=sum(r['public_window']['state']=='section_missing' for r in roots),
+            no_control=sum(r['public_window']['state']=='no_public_next_observed' for r in roots),
+            complete_claim=False)
+    return out

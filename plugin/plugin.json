@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sani-workflow",
-  "version": "1.11.6",
+  "version": "1.11.7",
   "description": "پیش‌نمایش سانی برای ارزیابی ایده و کشف فرصت. Persian idea evaluation and opportunity discovery intake."
 }

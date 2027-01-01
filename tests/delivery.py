@@ -173,6 +173,67 @@ class Delivery(unittest.TestCase):
         self.cli('sani-deliver','--workspace',self.home,'--expect-receipt',x['receipt_sha256'],ok=False)
         self.assertEqual(p.read_bytes(),b'changed test artifact')
 
+    def test_installed_route_preview_and_conditional_grants(self):
+        from ideayab_engine import handoff, review_route as route,review_transit
+        from ideayab_engine.models import fingerprint as fp
+        spec=dict(requests=6,seconds=300,records=300,bytes=6000000,wall_seconds=500)
+        caps=self.save('budgets',{'bazaar':spec,'myket':spec})
+        x=self.start('--review-budget',caps,'--review-host','test-host','--review-slots','2')
+        self.assertEqual(x['maximum']['requests'],16)
+        self.assertEqual(x['review_estimate']['bazaar']['available_after_probe']['requests'],5)
+        out=self.run_study()
+        self.verify(out)
+        self.assertIn('پوشش نظرها',Path(out['html']).read_text(encoding='utf-8'))
+        values=proposal(Path(out['report_dir']))
+        final=self.cli('sani-deliver','--workspace',self.home,'--expect-receipt',out['receipt_sha256'],
+                       '--analysis',self.save('study',values))
+        path=Path(final['report_dir'])/'planning-review.json'
+        model=read(path)
+        common=['sani-run',self.plan,'--workspace',self.home,'--approve-plan',self.pin,
+                '--public-access-confirmed','--review-model',path,'--expect-model',model['model_sha256']]
+        for skill in (False,True):
+            self.skill=skill
+            a=self.cli(*common,'--store','bazaar','--review-preview')
+            b=self.cli(*common,'--store','myket','--review-preview')
+            self.assertEqual(a['costs']['minimum_store_actions'],2)
+            self.assertEqual(a['network_calls']+b['network_calls'],0)
+            self.assertEqual(b['review_status'],'no_eligible_control')
+            self.assertFalse(b['terminal'])
+        self.cli(*common,'--store','bazaar','--start-handoff',ok=False)
+        receipt=read(self.home/'market-report.json')
+        state=engine.verify(read(self.home/'market-state.json'))
+        queue=rq.inventory(state,receipt,model,model['model_sha256'])
+        q=queue['queue_sha256']
+        ids=a['targets']
+        now=rc.utc()
+        ticket=dict(schema=route.VERSION,parent=self.pin,queue=q,store='bazaar',provider='local',
+                    host=None,scope=ids,nonce='0'*32,issued=now.isoformat(),
+                    deadline=(now+timedelta(seconds=30)).isoformat(),control=route.CONTROL)
+        measure=dict(status='PASS',reason='verified_https_document',protocol='TLS 1.3',http=200,
+                     response_bytes=1234,store_health='UNKNOWN',replay=False,requests=1,elapsed_ms=1,store_requests=0)
+        proof=dict(ticket=ticket,measurement=measure,host_sha256=fp({}),checked=now.isoformat(),probe_sha256='1'*64)
+        probe=dict(adapter=rt.HOST,slots=1,queue_sha256=q,retained={},checked_at=now.isoformat(),probe_sha256='1'*64)
+        choice=flow.derive(state,queue,'bazaar',probe,self.pin,proof=proof)
+        copy=deepcopy(state)
+        flow.activate(copy,choice,self.pin)
+        self.assertEqual(copy['budget']['requests'],9)
+        self.assertEqual(review_transit.gate(copy['research110']['batches'][-1])['first'],ids[0])
+        tampered=deepcopy(choice)
+        tampered['route_proof']['measurement']['status']='HOLD'
+        self.assertRaises(ValueError,flow.activate,deepcopy(state),tampered,self.pin)
+        host=dict(schema=handoff.VERSION,queue=q,host='test-host',checked=now.isoformat(),
+                  signals=dict.fromkeys(handoff.SIGNALS,'SUPPORTED'),sessions={ids[0]:'tab-a'},proof='a'*64)
+        ticket=dict(ticket,provider='handoff',host=host['host'])
+        host['proof']=fp([fp(ticket),host['host'],host['checked'],host['sessions'],host['signals'],measure])
+        proof=dict(proof,ticket=ticket,host_sha256=fp(host),probe_sha256=None)
+        managed=flow.derive(state,queue,'bazaar',None,self.pin,proof=proof,managed=host)
+        copy=deepcopy(state)
+        flow.activate(copy,managed,self.pin)
+        self.assertEqual(handoff.policy(copy['research110']['batches'][-1]),host)
+        self.assertEqual(copy['choices'],[])
+        self.assertRaises(ValueError,flow.activate,copy,managed,self.pin)
+        self.assertEqual(read(self.home/'market-report.json'),receipt)
+
     def test_single_store_bounded_derivation_no_forged_user_choice(self):
         reserve=dict(requests=4,seconds=200,records=200,bytes=4000000,wall_seconds=500)
         spec=self.save('caps',{'bazaar':reserve})

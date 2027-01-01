@@ -86,6 +86,21 @@ class Local(unittest.TestCase):
         self.tab.locator('.comment-wrapper').first.evaluate('el=>el.setAttribute("aria-busy","true")')
         self.assertRaises(Exception,self.x.read,self.tab,task)
 
+    def test_summary_disclosure_does_not_change_review_rows(self):
+        from routes import html
+        markup=html('myket','Ledger','https://myket.ir/app/org.example.stock')
+        summary=('<div class="review-summary-wrapper"><button onclick="this.textContent=\'کمتر\'">'
+                 'بیشتر</button></div>')
+        self.tab.set_content(markup.replace('<div class="comment-wrapper">',summary+'<div class="comment-wrapper">')
+            .replace('</h1>','</h1><p>نسخه ۱.۴</p>').replace('</main>','<h2>پیشنهادها</h2></main>'))
+        task=dict(self.t,provider='myket',page_action='open',listing_id='myket:org.example.stock')
+        before=self.x.read(self.tab,task)
+        self.tab.locator('.review-summary-wrapper button').click(timeout=1500)
+        self.assertEqual(self.tab.locator('.review-summary-wrapper button').inner_text(),'کمتر')
+        self.assertEqual(self.x.read(self.tab,task),before)
+        self.assertEqual(before[4],[])
+        self.assertEqual(len(before[5]),5)
+
     def test_offline_capability_probe(self):
         from ideayab_engine import readiness
         readiness._click_test(self.host)

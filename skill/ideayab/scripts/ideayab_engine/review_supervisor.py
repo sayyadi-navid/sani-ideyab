@@ -25,7 +25,8 @@ READER = r'''market=>{
        main.querySelectorAll(sel).length!==1||main.querySelectorAll('h1').length!==1||
        /captcha|verify you are human|too many requests|access denied|خطا در دریافت|من ربات نیستم/i.test(document.body.innerText))throw Error('stop: invalid or restricted page')
     const g=main.querySelector(sel)
-    const arts=Array.from(g.querySelectorAll(bz?'article':'.comment-wrapper>.comment-box'))
+    const reviewObject=e=>bz||!e.closest('.review-summary-wrapper')
+    const arts=Array.from(g.querySelectorAll(bz?'article':'.comment-wrapper>.comment-box')).filter(reviewObject)
     const visible=x=>!!(x.clientHeight&&x.clientWidth)
     const rows=arts.map(a=>{
       const p=a.querySelector(':scope>p')
@@ -46,7 +47,7 @@ READER = r'''market=>{
                     /(?:^|\s)(?:excerpt|truncated|preview|short-text)(?:\s|$)/.test(p.className)
       return [p.innerText.trim(),star||null,date||null,a.getAttribute('data-app-version'),a.getAttribute('data-review-id'),clipped]
     })
-    const buttons=Array.from(g.querySelectorAll('button,a,[role="button"],summary,input')).filter(visible).map(b=>{
+    const buttons=Array.from(g.querySelectorAll('button,a,[role="button"],summary,input')).filter(reviewObject).filter(visible).map(b=>{
       const owner=b.closest('article,.comment-box')
       if(owner&&arts.indexOf(owner)<0)throw Error('other context')
       return [b.tagName,b.innerText.trim(),b.getAttribute('aria-label'),owner?arts.indexOf(owner):null,
@@ -58,7 +59,7 @@ READER = r'''market=>{
     return [main.querySelector('h1').innerText,main.innerText.match(bz?/نسخه[^\n]+/:/نسخه [۰-۹.]+/)?.[0],
       g.querySelector(bz?'#app-reviews-heading':'.rating-title').innerText.trim(),after,buttons,rows,
       g.querySelectorAll('[aria-busy="true"],[role="alert"],progress').length,
-      Array.from(g.querySelectorAll('[role="status"]')).map(s=>s.innerText)]
+      Array.from(g.querySelectorAll('[role="status"]')).filter(reviewObject).map(s=>s.innerText)]
   }'''
 BAZAAR = 'main section#reviews[aria-labelledby="app-reviews-heading"]'
 MYKET = 'main .user-review-wrapper'

@@ -103,6 +103,11 @@ def safe_error(exc):
           'review reserve already consumed or outside parent','invalid review reserve',
           'no verified case','inspect outstanding attempt first',
           'choose a trusted browser for offline verification',
+          'allow a TLS check and usable review capacity','invalid browser policy',
+          'provide a trusted host identity for handoff','no time for secure preflight',
+          'unverified browser route','unverified managed host observation',
+          'blocked or consumed reserve','managed host proof required','unapproved handoff host',
+          'route control already reserved; use the existing receipt or pause',
           'browser unavailable','browser launch unavailable for this host policy',
           'playwright unavailable: run sani-doctor',
           'noncanonical evidence order; use receipt order', 'intake object required',
@@ -166,6 +171,8 @@ def main(argv=None):
     doctor.add_argument('--workspace',required=True)
     doctor.add_argument('--browser',help='Absolute trusted browser executable, or auto for standard locations')
     doctor.add_argument('--probe-browser',action='store_true',help='Offline test in an isolated browser context')
+    doctor.add_argument('--probe-https',action='store_true',
+                        help='One explicit HTTPS control at the W3C accordion example, no store traffic')
     setup=sub.add_parser('sani-browser-setup',help='Preview or install an isolated optional driver',allow_abbrev=False)
     setup.add_argument('--runtime',required=True)
     setup.add_argument('--wheelhouse')
@@ -441,7 +448,7 @@ def main(argv=None):
         if args.cmd in delivery.COMMANDS:
             result = delivery.execute(args, load)
             write_output(result)
-            return 0
+            return 2 if result.get('review_status') in ('route_hold','paused') else 0
         if args.cmd=='product-review':
             from .product_review import build
             write_output(build(args.directory,args.expect_manifest),args.output)
@@ -469,7 +476,20 @@ def main(argv=None):
             from .readiness import inspect
             if args.probe_browser and not args.browser:
                 raise ValueError('choose a trusted browser for offline verification')
-            result=inspect(args.workspace,args.browser,args.probe_browser)
+            if args.probe_https and not args.browser:
+                raise ValueError('choose a trusted browser for offline verification')
+            result=inspect(args.workspace,args.browser,args.probe_browser or args.probe_https)
+            if args.probe_https:
+                from .review_route import tls_check
+                from .review_supervisor import local_browser
+                if result['interactive']['check']!='PASS':
+                    result['tls_control']={'status':'HOLD','reason':'local_capability','requests':0}
+                else:
+                    with local_browser(args.browser) as host:
+                        result['tls_control']=tls_check(host)
+                if result['tls_control']['status']!='PASS':
+                    write_output(result)
+                    return 2
             write_output(result)
             if result['http_plan']!='PLAN_READY':
                 return 2
