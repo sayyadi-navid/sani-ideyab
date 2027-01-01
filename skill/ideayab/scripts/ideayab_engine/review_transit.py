@@ -78,7 +78,9 @@ class Trace:
 
 def validate(rule,tasks,provider):
     check=rule['transit']
-    require(type(check) is dict and set(check)=={'policy','first','fallback','host_sha256'}
+    require(type(check) is dict and set(check)-{'require_origin_tls'}=={'policy','first','fallback','host_sha256'}
+            and ('require_origin_tls' not in check or
+                 (check['require_origin_tls'] is True and check['fallback'] is None))
             and check['policy']==POLICY and provider=='bazaar'
             and not rule['ui_recovery'] and not rule['replan_expired']
             and not rule['host']['retained'] and not rule['rebuild']
@@ -152,6 +154,8 @@ def healthy(row,check):
         and (w['state']=='explicit_end' or w.get('control'))
         and v.get('policy')==POLICY and fp(v.get('host'))==check['host_sha256']
         and not v['incomplete'] and not v['restricted_status'] and d.get('status')==200
+        and (not check.get('require_origin_tls') or (d.get('protocol') in ('TLS 1.2','TLS 1.3')
+             and d.get('origin_sha256')==fp(row['task']['target_url'])))
         and 'failure' not in d and 0<=d.get('request_ms',-1)<=d.get('response_ms',-1)<=v['window_ms']
         and v['events']['request'] and v['events']['response'])
 
@@ -197,6 +201,9 @@ def transitions(check,rows):
             elif unknown>=2 or not fallback or not r.get('runtime',{}).get('dispatch_at'):
                 reason='route_unknown_limit' if unknown>=2 else 'route_unverified'
             else:pending,fallback=fallback,None
+        elif (check.get('require_origin_tls') and r['status']=='ok' and t['page_action']=='open'
+              and not healthy(r,check)):
+            reason='route_unverified'
         elif pending:
             if not healthy(r,check):reason='route_unverified'
             else:

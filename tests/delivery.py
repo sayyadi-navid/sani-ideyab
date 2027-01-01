@@ -393,5 +393,144 @@ class Delivery(unittest.TestCase):
             flow.check_child(state['plan'],state['research110']['batches'],choice)
 
 
+
+    def test_real_template_requires_authored_decision_context_without_io(self):
+        from ideayab_engine import delivery_analysis as analysis
+        from ideayab_engine import decision_book as book
+        self.start()
+        self.run_study()
+        receipt=read(self.home/'market-report.json')
+        # Only the template contract is inspected. Never change the case or submit a request.
+        receipt['scope']['dataset']='real'
+        with patch.object(analysis.product,'bind',return_value={}), \
+             patch.object(analysis.product,'reference_index',return_value=({},{})):
+            template=analysis.template(receipt)
+            self.assertTrue({'question','rationale','stop','price_test','out_of_scope'}<=set(template['editorial']))
+            template.update(summary='s',distinction='d',risk='r',economy='e',unresolved='u')
+            template.pop('editorial')
+            self.assertRaisesRegex(ValueError,'editorial',analysis.build,receipt,template)
+        self.assertIsNone(book.source_link(dict(store='bazaar',package='org.example.synthetic',
+            url='https://invalid.example/app/org.example.synthetic')))
+        self.assertEqual(book.source_link(dict(store='myket',package='org.example.synthetic',
+            url='https://myket.ir/app/org.example.synthetic')),'https://myket.ir/app/org.example.synthetic')
+
+    def test_first_open_is_charged_and_needs_its_own_proof(self):
+        from ideayab_engine import review_route as route,review_transit as transit
+        from types import SimpleNamespace
+        spec=dict(requests=2,seconds=120,records=300,bytes=6000000,wall_seconds=240)
+        prepared=self.start('--review-budget',self.save('reserve',{'bazaar':spec}))
+        self.assertEqual(prepared['review_estimate']['bazaar']['diagnostic_actions'],0)
+        self.assertEqual(prepared['review_estimate']['bazaar']['possible_fresh_pairs'],1)
+        self.assertEqual(prepared['maximum']['requests'],6)
+        out=self.run_study()
+        proposal_file=self.save('research',proposal(Path(out['report_dir'])))
+        result=self.cli('sani-deliver','--workspace',self.home,'--expect-receipt',out['receipt_sha256'],
+                        '--analysis',proposal_file)
+        path=Path(result['report_dir'])/'planning-review.json'
+        model=read(path)
+        preview=self.cli('sani-run',self.plan,'--workspace',self.home,'--approve-plan',self.pin,
+                '--public-access-confirmed','--review-model',path,'--expect-model',model['model_sha256'],
+                '--store','bazaar','--review-preview')
+        state=engine.verify(read(self.home/'market-state.json'))
+        queue=rq.inventory(state,read(self.home/'market-report.json'),model,model['model_sha256'])
+        q=queue['queue_sha256']
+        ids=preview['targets']
+        self.assertTrue(ids)
+        probe=dict(adapter=rt.HOST,slots=1,queue_sha256=q,retained={},
+                   checked_at=rc.utc().isoformat(),probe_sha256='1'*64)
+        host=SimpleNamespace(browser=None,identity=None)
+        with patch.object(transit,'host_info',return_value={'offline_fixture':True}), \
+                patch.object(route,'tls_check',side_effect=AssertionError('unapproved network')):
+            binding=route.local_proof(host,self.home,state['plan'],q,'bazaar',ids,probe)
+        self.assertEqual(binding['measurement'],dict(status='PENDING',requests=0,store_health='UNKNOWN'))
+        self.assertFalse(list(self.home.glob('tls-*.json')))
+        grant=flow.derive(state,queue,'bazaar',probe,self.pin,proof=binding)
+        for k,v in [('queue','a'*64),('store','myket'),('parent','b'*64),('scope',[])]:
+            bad=deepcopy(grant)
+            bad['route_proof'][k]=v
+            self.assertRaises(ValueError,flow.activate,deepcopy(state),bad,self.pin)
+        flow.activate(state,grant,self.pin)
+        self.assertEqual(state['budget']['requests'],6)
+        gate=transit.gate(state['research110']['batches'][-1])
+        self.assertTrue(gate['require_origin_tls'])
+        self.assertIsNone(gate['fallback'])
+        self.assertEqual(gate['health'],'unverified')
+        self.assertRaises(ValueError,flow.activate,state,grant,self.pin)
+        self.assertRaises(ValueError,route.issue,self.home,state['plan'],q,'bazaar',ids,'local')
+
+    def test_detailed_editorial_book_and_complete_graph(self):
+        self.start()
+        draft=self.run_study()
+        a=proposal(Path(draft['report_dir']))
+        a['editorial']=dict(question='اختلاف موجودی را چطور پیدا کنیم؟',
+            rationale='مقایسهٔ موجودی هنگام شمارش به دسترسی محلی نیاز دارد.',
+            stop='اگر خطا بیشتر شد طرح را کنار بگذاریم.',alternative='دفتر کاغذی',
+            sequence='ابتدا درستی جمع و بعد زمان انجام کار را بسنجیم.',
+            next_test='دو قفسه را با نمونه و با دفتر بشماریم و خطا را مقایسه کنیم.',
+            price_test='درخواست خرید آزمایشی را ثبت کنیم.')
+        d=a['decisions'][0]
+        d.update(rationale='کمک به ثبت شمارش در انبار',stop='هر خطای جمع مانع ادامه است.',
+                 scenario='از ده قلم دو قلم خارج می‌شود و هشت قلم می‌ماند.',
+                 acceptance='هنگام قطع ارتباط شمارش باید حفظ شود. '*9+'پایان معیار پذیرش')
+        d['counter']=[d['support'].pop()]
+        d.pop('counter_gap')
+        d['counter_effect']='شرایط شمارش ممکن است متفاوت باشد.'
+        d['calculation']=dict(unit='قلم',initial=10,steps=[dict(label='خروج از انبار',delta=-2)],expected=8)
+        a['decisions'].append(dict(d,id='F2',feature='بررسی اختلاف',priority='P1',
+            support=d['support'][:2],counter=[],counter_gap='نمونهٔ مقایسه‌ای در دست نیست.'))
+        common=['sani-deliver','--workspace',self.home,'--expect-receipt',draft['receipt_sha256'],'--analysis']
+        for wrong in ('calculation','editorial','evidence'):
+            bad=deepcopy(a)
+            if wrong=='calculation':bad['decisions'][0]['calculation']['expected']=10
+            if wrong=='editorial':bad['editorial']['next_test']=' '
+            if wrong=='evidence':bad['decisions'][0]['support']=['nonexistent']
+            self.cli(*common,self.save('bad-'+wrong,bad),ok=False)
+        out=self.cli(*common,self.save('complete',a))
+        self.verify(out)
+        book=read(Path(out['decision_index']))
+        self.assertEqual(book['editorial'],'detailed')
+        self.assertEqual(len(book['products']),2)
+        self.assertEqual(len(book['decisions']),2)
+        self.assertEqual(book['totals']['target'],10)
+        self.assertEqual(book['totals']['selected'],10)
+        self.assertEqual(len(book['evidence']),10)
+        self.assertEqual(len(book['pages']),14)
+        html=Path(out['html']).read_text(encoding='utf-8')
+        brief=Path(out['brief']).read_text(encoding='utf-8')
+        for needle in (a['editorial']['question'],a['summary'],'مقایسهٔ موجودی'):
+            self.assertIn(needle,brief)
+        with pymupdf.open(out['pdf']) as doc:
+            self.assertEqual(len(doc),book['page_count'])
+            pages=[p.get_text() for p in doc]
+            content=' '.join(' '.join(pages).split())
+            self.assertIn(a['editorial']['question'],pages[0])
+            self.assertIn('آزمون بعدی',pages[0])
+            self.assertIn('پایان معیار پذیرش',content)
+            self.assertNotIn('awaiting_user',content)
+            self.assertNotIn('approved_tranche_finished',content)
+            self.assertFalse(any('\u0400'<=x<='\u04ff' for x in content))
+            links=[z for p in doc for z in p.get_links()]
+            self.assertEqual(sum(z['kind']==pymupdf.LINK_URI for z in links),12)
+            self.assertTrue(all(0<=z['page']<len(doc) for z in links if z['kind']==pymupdf.LINK_GOTO))
+            self.assertTrue(all(p.get_image_info() for p in doc))
+            self.assertGreaterEqual(len({p.get_images()[0][0] for p in doc}),3)
+            for pg in doc:
+                for x,y,x2,y2,*_ in pg.get_text('blocks'):
+                    self.assertTrue(-1<=x<x2<=pg.rect.width+1 and -1<=y<y2<=pg.rect.height+1)
+            for node in book['evidence'].values():
+                self.assertIn('id="'+node['anchor']+'"',html)
+                self.assertIn('href="#'+node['anchor']+'"',html)
+                self.assertIn(node['code'],pages[book['pages'][node['anchor']]-1])
+            for record in read(Path(out['report_dir'])/'ledger.json')['selected']:
+                self.assertIn(record['text'],html)
+            self.assertIn('خلأ شواهد مخالف',html)
+            self.assertIn('شاهد مخالف',html)
+            print('BOOK pages=',len(doc),'links=',len(links),'reviews=',len(book['evidence']),
+                  'anchors=',len(book['pages']),'searchable Persian, illustrated, RTL',flush=True)
+        export=os.environ.get('SANI_TEST_HTML')
+        if export:
+            with Path(export).open('xb') as stream:stream.write(Path(out['html']).read_bytes())
+
+
 if __name__=='__main__':
     unittest.main(verbosity=2)

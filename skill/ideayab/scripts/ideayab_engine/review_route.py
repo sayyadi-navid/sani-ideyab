@@ -1,7 +1,7 @@
 """One parent grant, mutually exclusive transports and a bounded TLS check.
 
-The check consumes one logical action before any store interaction. It never
-qualifies a store. A separate public open must establish the actual surface.
+For local Bazaar, require an attested HTTPS document inside the charged open.
+An offline probe never proves connectivity. Explicit managed checks stay separate.
 """
 from datetime import timedelta
 import json
@@ -14,7 +14,7 @@ from . import secure_io as io
 from .execution import require
 from .models import fingerprint as fp, canonical_json
 
-VERSION = 'review-route/1'
+VERSION = 'review-route/2'
 CONTROL = dict(url=handoff.URL, method='GET', requests=1, seconds=15,
                wall_seconds=30, bytes=262144, redirects=0, retries=0)
 PROTOCOLS = ('TLS 1.2', 'TLS 1.3')
@@ -34,10 +34,19 @@ def policy(mode, host, slots, exclude=()):
             'provide a trusted host identity for handoff')
     return dict(schema=VERSION, mode=mode, host=host, slots=slots, control=dict(CONTROL), exclude=sorted(exclude),
                 independent_check='one_distinct_bazaar_open', retry=False,
+                bazaar_transport=('charged_origin' if not host else 'separate_control'),
                 store_scope='current_reviewed_queue', cross_route_after_dispatch=False)
 
 
-def available(spec, store):
+def origin(route,store):
+    return bool(store=='bazaar' and route and route.get('bazaar_transport')=='charged_origin'
+                and not route.get('host') and route['mode'] in ('auto','local'))
+
+
+def available(spec, store, route=None):
+    if origin(route,store):
+        require(spec['requests']>=2,'reserve one open and a continuation')
+        return dict(spec)
     # Never increase an operator-specified cap to pay for a diagnostic.
     left = {k: v - CONTROL.get(k, 0) for k, v in spec.items()}
     require(left['requests'] >= (2 if store == 'bazaar' else 1)
@@ -46,15 +55,16 @@ def available(spec, store):
     return left
 
 
-def estimate(spec, store, tasks=None, history=(), profiles=None):
-    cap = available(spec, store)
+def estimate(spec, store, tasks=None, history=(), profiles=None, route=None):
+    cap = available(spec, store, route)
     actual = tasks is not None
     n = len(tasks) if actual else profiles
     units = 2 if store == 'bazaar' else 1
     minimum = sum(1 + int(t['page_action']=='open' and store=='bazaar') for t in tasks) if actual else n * units
     forecast = rc.forecast(history, tasks, store) if actual else None
     return dict(basis='eligible_queue' if actual else 'if_every_candidate_needs_a_fresh_tab',
-                candidates=n, minimum_store_actions=minimum, diagnostic_actions=1 if n else 0,
+                candidates=n, minimum_store_actions=minimum, diagnostic_actions=int(bool(n) and not origin(route,store)),
+                tls_check='charged_origin' if origin(route,store) else 'separate_control',
                 available_after_probe=cap, shortfall=max(0, minimum-cap['requests']),
                 whole_first_pass_fits_count=minimum<=cap['requests'],
                 possible_fresh_pairs=cap['requests']//units, depth='unknown',
@@ -117,7 +127,7 @@ def issue(root, parent, queue, store, ids, kind):
     select(route, kind=='handoff')
     start = rc.utc()
     deadline = start+timedelta(seconds=CONTROL['wall_seconds'])
-    require(store in d['reviews'] and ids and rc.instant(d['issued_at'])<=start
+    require(not origin(route,store) and store in d['reviews'] and ids and rc.instant(d['issued_at'])<=start
             and deadline < rc.instant(d['expires_at']), 'no time for secure preflight')
     ticket = dict(schema=VERSION, parent=parent['approval_sha256'], queue=queue, store=store,
                   provider=kind, host=route['host'] if kind=='handoff' else None,
@@ -218,6 +228,19 @@ def finish(root, ticket, measurement, identity, probe_sha256=None):
 
 def validate_proof(proof, parent, queue, store, ids, kind, fresh=False):
     d=parent['delivery']
+    if origin(d['routes'],store):
+        when=rc.instant(proof['checked'])
+        bind=dict(schema=VERSION,kind='charged_origin',parent=parent['approval_sha256'],
+                  queue=queue,store=store,scope=ids,host_sha256=proof['host_sha256'],
+                  probe_sha256=proof['probe_sha256'],checked=proof['checked'],
+                  measurement=dict(status='PENDING',requests=0,store_health='UNKNOWN'))
+        require(kind=='local' and ids and proof==bind and store in d['reviews']
+                and all(re.fullmatch('[0-9a-f]{64}',bind[k]) for k in ('host_sha256','probe_sha256'))
+                and rc.instant(d['issued_at'])<=when<rc.instant(d['expires_at']),
+                'wrong origin precondition')
+        if fresh:
+            require(0<=(rc.utc()-when).total_seconds()<=120,'expired offline browser check')
+        return
     t=proof['ticket']
     m=proof['measurement']
     route=d['routes']
@@ -246,6 +269,15 @@ def validate_proof(proof, parent, queue, store, ids, kind, fresh=False):
 
 def local_proof(host, root, parent, queue, store, ids, probe):
     info=transit.host_info(host.browser,host.identity)
+    if origin(parent['delivery']['routes'],store):
+        # This is only a binding. Dispatch and the one-use reservation belong to
+        # the ledger, the TLS result to the actual response in that same tab.
+        require(not any(p.exists() for p in _paths(root,parent['approval_sha256'],store)),
+                'existing control cannot be substituted')
+        return dict(schema=VERSION,kind='charged_origin',parent=parent['approval_sha256'],
+                    queue=queue,store=store,scope=ids,host_sha256=fp(info),
+                    probe_sha256=probe['probe_sha256'],checked=rc.utc().isoformat(),
+                    measurement=dict(status='PENDING',requests=0,store_health='UNKNOWN'))
     t=issue(root,parent,queue,store,ids,'local')
     return finish(root,t,tls_check(host),fp(info),probe['probe_sha256'])
 
@@ -335,12 +367,25 @@ def report_status(root, receipt):
                and not r['public_window'].get('continuity_gap') and not r.get('public_overflow')
                and r['task']['page_action']=='more'}
         restricted=store in receipt.get('blocked_providers',[])
+        first_error=next((r.get('observed_error') or
+            ((r.get('runtime') or {}).get('transport') or {}).get('document',{}).get('failure')
+            for r in steps if r['status']!='ok'),None)
+        origin_check=origin(receipt['delivery_policy'].get('routes'),store)
+        if origin_check and steps:
+            first=((steps[0].get('runtime') or {}).get('transport') or {}).get('document',{})
+            probe=('pass' if first.get('protocol') in PROTOCOLS and first.get('status')==200 else
+                   first_error if first_error in transit.ERRORS else 'unverified')
         status=('restricted' if restricted else 'unresolved' if unknown else
                 'observed' if any(r['status']=='ok' for r in steps) else
                 'probe_hold' if probe not in ('not_run','pass') else
                 'no_verified_next' if not any(r['public_window'].get('control') for r in roots) else 'pending')
-        out[store]=dict(tls=probe,route=status,requests=len(steps),unresolved=unknown,
-            control_reserved=int(probe!='not_run'),control_requests=measured,control_elapsed_ms=timed,
+        out[store]=dict(tls=probe,route=status,
+            path='charged_origin' if origin_check else 'separate_control',
+            error=first_error if first_error in transit.ERRORS else None,
+            failed=sum(r['status']!='ok' for r in steps),
+            opens=sum(r['task']['page_action']=='open' for r in steps),
+            expands=sum(r['task']['page_action']=='expand' and r['status']=='ok' for r in steps),requests=len(steps),unresolved=unknown,
+            control_reserved=int(a.exists()),control_requests=measured,control_elapsed_ms=timed,
             successful_continuations=sum(r['task']['page_action']=='more' and r['status']=='ok' for r in steps),
             explicit_ends=len(ended),profiles=len(roots),excluded=held,
             missing=sum(r['public_window']['state']=='section_missing' for r in roots),

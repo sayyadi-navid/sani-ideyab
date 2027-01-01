@@ -182,7 +182,7 @@ class Sections(HTMLParser):
                     r['author_path']='header.reviewAuthor'
                 elif n.get('meta') and not bad:
                     if 'rhyme-star-rating' in classes:
-                        m=re.search(r'(\d+)\s+of\s+5\s*$',a.get('aria-label',''))
+                        m=re.search(r'(?:^|\s)([1-5۱-۵])\s+(?:of|از)\s+[5۵](?:\s+ستاره)?\s*$',a.get('aria-label',''))
                         if m:r['ratings'].append(int(m[1]))
                     elif 'rating-stars' in classes:
                         n['slot']='stars'

@@ -23,8 +23,11 @@ READER = r'''market=>{
     const sel=bz?'section#reviews[aria-labelledby="app-reviews-heading"]':'.user-review-wrapper'
     if(!main||!['myket','bazaar'].includes(market)||document.querySelectorAll('main').length!==1||
        main.querySelectorAll(sel).length!==1||main.querySelectorAll('h1').length!==1||
-       /captcha|verify you are human|too many requests|access denied|خطا در دریافت|من ربات نیستم/i.test(document.body.innerText))throw Error('stop: invalid or restricted page')
+       /captcha|verify you are human|too many requests|access denied|من ربات نیستم/i.test(document.body.innerText))throw Error('stop: invalid or restricted page')
     const g=main.querySelector(sel)
+    if(/خطا در دریافت/.test(document.body.innerText)&&
+       !Array.from(g.querySelectorAll('[role="alert"]')).some(x=>x.clientHeight&&/خطا در دریافت/.test(x.innerText)))
+       throw Error('unattributed error')
     const reviewObject=e=>bz||!e.closest('.review-summary-wrapper')
     const arts=Array.from(g.querySelectorAll(bz?'article':'.comment-wrapper>.comment-box')).filter(reviewObject)
     const visible=x=>!!(x.clientHeight&&x.clientWidth)
@@ -40,9 +43,11 @@ READER = r'''market=>{
         if(n.getAttribute('aria-busy')==='true'||n.matches('[data-package],[data-review-for],[data-promotion],[data-advertiser],[data-app-id],[data-product],[data-store]'))throw Error('unresolved article ancestry')
       }
       const m=a.querySelector(':scope>div[class$="__reviewMetadata"]')
-      const star=bz?Number(m?.querySelector('[role="img"]')?.getAttribute('aria-label')?.match(/([1-5]) of 5$/)?.[1]):
+      const rating=m?.querySelector('[role="img"],.rhyme-star-rating[aria-label]')?.getAttribute('aria-label')?.trim()
+        .replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c))
+      const star=bz?Number(rating?.match(/(?:^|\s)([1-5])\s+(?:of|از)\s+5(?:\s+ستاره)?$/)?.[1]):
                     a.querySelector('.rating-stars')?.innerText.match(/★/g)?.length
-      const date=bz?m?.querySelector(':scope>span')?.innerText:a.querySelector('.date')?.innerText
+      const date=bz?m?.querySelector(':scope>span:not(.rhyme-star-rating):not([role="img"])')?.innerText:a.querySelector('.date')?.innerText
       const clipped=p.scrollHeight>p.clientHeight+1||p.scrollWidth>p.clientWidth+1||p.getAttribute('data-truncated')==='true'||
                     /(?:^|\s)(?:excerpt|truncated|preview|short-text)(?:\s|$)/.test(p.className)
       return [p.innerText.trim(),star||null,date||null,a.getAttribute('data-app-version'),a.getAttribute('data-review-id'),clipped]
@@ -218,11 +223,48 @@ class Supervisor:
     def retire(self,sid):
         self.port.close(sid)
 
+    def fence(self,ctx,tab,url):
+        # Playwright routing alone may skip the second leg of redirects.
+        # Only fence navigations, leaving normal subresources to the browser.
+        gate=ctx.new_cdp_session(tab)
+        frame_id=gate.send('Page.getFrameTree')['frameTree']['frame']['id']
+        used=False
+        def on_document(event):
+            nonlocal used
+            req=event['request']
+            k={'requestId':event['requestId']}
+            if (not used and not self.restricted and not event.get('redirectedRequestId')
+                    and event.get('frameId')==frame_id and req.get('method')=='GET'
+                    and req.get('url')==url):
+                used=True
+                gate.send('Fetch.continueRequest',k)
+            else:
+                self.restricted='unapproved_navigation'
+                gate.send('Fetch.failRequest',dict(k,errorReason='BlockedByClient'))
+        gate.on('Fetch.requestPaused',on_document)
+        gate.send('Fetch.enable',{'patterns':[{'urlPattern':'*','resourceType':'Document',
+                                               'requestStage':'Request'}]})
+        return gate
+
+    @staticmethod
+    def attest(doc,tab,url):
+        from .review_route import PROTOCOLS
+        require(url.startswith('https://') and doc.status==200 and doc.url==tab.url==url
+                and doc.request.url==url and doc.request.frame==tab.main_frame
+                and doc.request.redirected_from is None and doc.request.method=='GET'
+                and doc.request.is_navigation_request() and not doc.from_service_worker,
+                'unverified main document')
+        protocol=(doc.security_details() or {}).get('protocol')
+        require(protocol in PROTOCOLS,'unverified origin TLS')
+        return dict(protocol=protocol,origin_sha256=fp(url))
+
     def create(self,t):
         sid=uuid4().hex
         ctx=self.browser.new_context(service_workers='block',accept_downloads=False)
         try:
             tab=ctx.new_page()
+            if getattr(self,'require_origin_tls',False):
+                self.fence(ctx,tab,t['target_url'])
             def route(r):
                 req=r.request
                 if req.is_navigation_request() and (req.url!=t['target_url'] or
@@ -301,12 +343,12 @@ class Supervisor:
                     if turn.sent:trace.event(event,obj)
                 hooks[name]=listener
                 ctx.on(name,listener)
-            return self._observe(turn,g,prev,sid)
+            return self._observe(turn,g,prev,sid,trace)
         finally:
             turn.transport=trace.finish()
             for name,listener in hooks.items():ctx.remove_listener(name,listener)
 
-    def _observe(self,turn,g,prev,sid):
+    def _observe(self,turn,g,prev,sid,trace):
         """A single public observation. Never click an error banner or retry button."""
         t=g['task']
         _,tab,lid=self.tabs[sid]
@@ -331,6 +373,10 @@ class Supervisor:
                 if doc.status!=200:
                     if doc.status in eng.rp.ACCESS_HTTP:raise Restriction()
                     return failed('unavailable',document_status=doc.status)
+                if getattr(self,'require_origin_tls',False):
+                    trace.doc.update(self.attest(doc,tab,t['target_url']))
+                    require(trace.main is doc.request and not trace.partial and not self.restricted,
+                            'unverified response provenance')
             before=prev.get('page_payload',{}).get('frame',{}).get('header')
             group=tab.locator(BAZAAR if t['provider']=='bazaar' else MYKET)
             candidate=None
@@ -423,6 +469,7 @@ class Supervisor:
                     plan_sha256=approval,all_in_seconds=time.monotonic()-start,
                     checkpoint_sha256=sb.state_hash(s),depth='unknown',automatic_replay=False)
             if not probe:
+                self.require_origin_tls=bool((rule.get('transit') or {}).get('require_origin_tls'))
                 if rule.get('transit'):
                     require(isinstance(self.port,portable.LocalPort),'conditional transit requires native transfer telemetry')
                     from .review_transit import host_info

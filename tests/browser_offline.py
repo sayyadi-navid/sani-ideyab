@@ -231,6 +231,96 @@ class Local(unittest.TestCase):
         self.assertEqual(self.h.stop,'expired_before_dispatch')
         self.assertEqual(self.tab.evaluate('window.count'),0)
 
+    def test_origin_bound_receipt_and_declared_stop(self):
+        from types import SimpleNamespace
+        from ideayab_engine import review_transit as tr
+        url='https://fixture.invalid/app/org.example.notes'
+        request=SimpleNamespace(url=url,method='GET',frame=self.tab.main_frame,
+            redirected_from=None,is_navigation_request=lambda:True)
+        doc=SimpleNamespace(url=url,status=200,request=request,from_service_worker=False,
+                            security_details=lambda:dict(protocol='TLS 1.3'))
+        view=SimpleNamespace(url=url,main_frame=request.frame)
+        attest=self.x.attest(doc,view,url)
+        m=dict(document=dict(attest,status=200,request_ms=1,response_ms=2),events=dict(request=1,response=1),
+               host={},policy=tr.POLICY,incomplete=False,restricted_status=None,window_ms=3)
+        row=dict(task=dict(provider='bazaar',target_url=url,listing_id='test',page_action='open'),
+                 status='ok',attempt_id='fixture-1',runtime=dict(dispatch_at='now',transport=m),
+                 public_window={'state':'more','control':{'label':'controlled'}})
+        gate=dict(first='test',fallback=None,prior_unknown=None,host_sha256=fp({}),provider='bazaar',require_origin_tls=True)
+        def state(**changes):
+            return next(tr.transitions(gate,[dict(row,**changes)]))
+        self.assertEqual(state()['verified_by'],'fixture-1')
+        for k in attest:
+            before=m['document'].pop(k)
+            self.assertTrue(state()['halted'])
+            m['document'][k]=before
+        for k,value in [('from_service_worker',True),('status',403),('url',url+'/other'),
+                        ('security_details',lambda:{}),('security_details',lambda:dict(protocol='TLS 1.0'))]:
+            bad=SimpleNamespace(**dict(vars(doc),**{k:value}))
+            self.assertRaises(ValueError,self.x.attest,bad,view,url)
+        request.redirected_from=object()
+        self.assertRaises(ValueError,self.x.attest,doc,view,url)
+        self.assertEqual(state(status='interrupted_unknown',observed_error='ERR_CERT_INVALID')['reason'],'route_tls_failed')
+        self.assertTrue(state(status='interrupted_unknown')['halted'])
+        self.assertTrue(state(status='blocked')['halted'])
+
+    def test_single_document_fence_on_offline_chrome(self):
+        ctx=self.x.browser.new_context(offline=True,service_workers='block')
+        self.addCleanup(ctx.close)
+        tab=ctx.new_page()
+        url='https://fixture.invalid/app/org.example.synthetic'
+        calls=[]
+        def supply(r):
+            calls.append(r.request.url)
+            r.fulfill(status=200,content_type='text/html',body='<main>fixture</main>')
+        ctx.route('**/*',supply)
+        responses=[]
+        ctx.on('response',lambda r:responses.append(r.url))
+        guard=self.x.fence(ctx,tab,url)
+        self.assertIsNotNone(guard)
+        self.assertEqual(tab.goto(url,timeout=4500).status,200)
+        self.assertEqual(tab.locator('main').inner_text(),'fixture')
+        with self.assertRaises(Exception):tab.goto(url+'/different',timeout=4500)
+        self.assertEqual(self.x.restricted,'unapproved_navigation')
+        # Chromium may retain the previous DOM or show its own error page.
+        # Verify the actual invariant at the boundary rather than that UI choice.
+        self.assertEqual(responses,[url])
+        self.assertEqual(calls.count(url),1)
+
+    def test_localized_error_does_not_repeat_click(self):
+        x=self.event("""this.innerText='تلاش دوباره';this.insertAdjacentHTML('beforebegin','<div role="alert">خطا در دریافت دیدگاه‌ها</div>')""")
+        self.assertEqual(x['status'],'unavailable')
+        self.assertIn('خطا در دریافت',x['ui_evidence']['error'])
+        self.assertEqual(self.tab.evaluate('window.count'),1)
+
+    def test_persian_stars_in_the_same_tab(self):
+        self.tab.locator('article').evaluate("""a=>a.insertAdjacentHTML('afterbegin',
+        '<div class="page-module__q__reviewMetadata"><i role="img" aria-label="۴ از ۵ ستاره"></i></div>')""")
+        self.assertEqual(self.x.read(self.tab,self.t)[5][0][1],4)
+
+    def test_two_consecutive_pages_one_tab_no_reclick(self):
+        op="""window.sequence=(window.sequence||0)+1;
+          this.previousElementSibling.insertAdjacentHTML('beforeend',
+            '<article class="page-module__q__review"><p>Added note '+window.sequence+'.</p></article>');"""
+        x=self.event(op+"this.innerText='نظرهای بیشتر'")
+        self.assertEqual(x['status'],'ok')
+        self.assertEqual(len(x['frame']['items']),2)
+        first=x['frame']
+        self.prev=dict(public_window=dict(cursor=fp(first)),page_payload=dict(frame=first))
+        self.t.update(id='3'*32,offset=2,prior_sha256=fp(self.prev),prior_cursor=fp(first),
+                      prior_frame_sha256=first['sha256'])
+        self.t['visible_control']['label']='نظرهای بیشتر'
+        self.gate()
+        y=self.event(op+"""this.innerText='همهٔ نظرها نمایش داده شد';this.disabled=true;
+                     this.setAttribute('aria-label',this.innerText)""")
+        self.assertEqual(y['status'],'ok')
+        self.assertEqual(y['frame']['items'][:2],first['items'])
+        self.assertEqual(len(y['frame']['items']),3)
+        self.assertEqual(y['frame']['header'][1],first['header'][1])
+        self.assertEqual(y['frame']['header'][6][0][1],public_page.BAZAAR_FINISHED)
+        self.assertRaises(ValueError,self.h.invoke,self.g,lambda:None)
+        self.assertEqual(self.tab.evaluate('window.sequence'),2)
+
     def test_post_timeout(self):
         self.h.limit=time.monotonic()+1.2
         x=self.event('')
@@ -306,6 +396,11 @@ class Local(unittest.TestCase):
         page.set_content(wizard.render(wizard.snapshot(state='thinking')))
         self.assertTrue(frames('img.sani','webp'))
         page.emulate_media(reduced_motion='reduce')
+        # The browser may still be replacing the animated source when decode starts.
+        page.wait_for_function("""() => {
+            const im=document.querySelector('img.sani')
+            return im.complete && im.naturalWidth>0 && im.currentSrc.startsWith('data:image/png;')
+        }""",timeout=4000)
         page.locator('img.sani').evaluate('e=>e.decode()')
         self.assertFalse(frames('img.sani','png'))
         self.assertFalse(page.evaluate('performance.getEntriesByType("resource").some(r=>/^https?:/.test(r.name))'))

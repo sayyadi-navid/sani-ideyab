@@ -89,7 +89,7 @@ def contract(cfg, p):
     r=d['routes']
     require(r==routes.policy(r['mode'],r['host'],r['slots'],r['exclude']), 'route policy drift')
     for store,spec in d['reviews'].items():
-        limits(store,routes.available(spec,store))
+        limits(store,routes.available(spec,store,r))
     return deepcopy(d)
 
 
@@ -137,7 +137,7 @@ def prepare(args,root,load):
     io.publish(path,reports.product.encoded(cfg))
     return dict(prepared=str(path),plan=plan,approval_sha256=plan['approval_sha256'],
                 maximum=plan['delivery']['maximum'],network_calls=0,grants_authority=False,
-                routes=routing,review_estimate={k:routes.estimate(v,k,profiles=min(
+                routes=routing,review_estimate={k:routes.estimate(v,k,route=routing,profiles=min(
                     preview['budget']['per_provider'][k],preview['budget']['stages']['profile']))
                     for k,v in reserve.items()})
 
@@ -157,7 +157,7 @@ def check_child(parent, prior, choice):
             and all('parent_sha256' in b['approval'] for b in prior[1:]),
             'review reserve already consumed or outside parent')
     allotment=(spec if parent['scope']['dataset']=='synthetic' and not choice.get('route_proof')
-               else routes.available(spec,store))
+               else routes.available(spec,store,policy['routes']))
     require(sel['stages']==['reviews'] and sel['review_set'] and sel['queue_sha256']
             and not set(sel)&{'route_health','action_limits'}
             and grant['delta']==limits(store,allotment)
@@ -231,6 +231,9 @@ def _transit(store,ids,proof):
     if store!='bazaar':
         return None
     from .review_transit import POLICY
+    if proof.get('kind')=='charged_origin':
+        return dict(policy=POLICY,first=ids[0],fallback=None,host_sha256=proof['host_sha256'],
+                    require_origin_tls=True)
     return dict(policy=POLICY,first=ids[0],fallback=ids[1] if len(ids)>1 else None,
                 host_sha256=proof['host_sha256'])
 
@@ -240,7 +243,7 @@ def derive(state,queue,store,probe,approval,*,proof=None,managed=None):
     parent=state['plan']['delivery']
     spec=parent['reviews'][store]
     if proof or state['plan']['scope']['dataset']!='synthetic':
-        spec=routes.available(spec,store)
+        spec=routes.available(spec,store,parent['routes'])
     ids=[t['listing_id'] for t in routes.tasks_for(state,queue,store)]
     require(ids,'no verified and available targets')
     rule=rc.defaults(store)
@@ -287,7 +290,7 @@ def review(args,root,cfg,load):
     routing=policy['routes']
     meta=dict(store=store,queue_sha256=q,targets=ids,counts=queue['counts'][store],
               excluded=routes.excluded(state,queue,store),
-              costs=routes.estimate(policy['reviews'][store],store,tasks,state['receipts']),
+              costs=routes.estimate(policy['reviews'][store],store,tasks,state['receipts'],route=routing),
               owner_choices=0,approval_sha256=args.approve_plan,automatic_replay=False)
     if args.review_preview or not ids:
         return dict(meta,review_status='preview' if ids else 'no_eligible_control',
@@ -316,7 +319,7 @@ def review(args,root,cfg,load):
     with review_supervisor.local_browser(args.browser) as host:
         probe=host.probe(slots,q)
         proof=routes.local_proof(host,root,parent,q,store,ids,probe)
-        if proof['measurement']['status']!='PASS':
+        if not routes.origin(routing,store) and proof['measurement']['status']!='PASS':
             return dict(meta,review_status='route_hold',market_dispatch=False,
                         tls=proof['measurement'],terminal=False,latest_report_unchanged=True)
         choice=derive(state,queue,store,probe,args.approve_plan,proof=proof)

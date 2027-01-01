@@ -1,5 +1,10 @@
 # Changelog · تغییرات
 
+## v1.11.8 · Stable
+
+- گزارش را از پرسش و تصمیم محصول آغاز کنید و از هر پیشنهاد به شواهد آن برسید. اتصال مرورگر محلی به بازار هنگام بازکردن همان صفحهٔ مجاز سنجیده می‌شود.
+- Trace product hypotheses to individual reviews and worked examples in searchable Persian PDF and HTML. Check the local Bazaar route on the authorized origin in the same browser session.
+
 ## v1.11.7 · Stable
 
 - پیش‌نمایش صف نظرها و برآورد هزینهٔ هر مرحله به طرح پژوهش اضافه شد. گزارش فارسی وضعیت اتصال، ادامهٔ نظرها و شاهد پایان هر فروشگاه را جدا نشان می‌دهد.

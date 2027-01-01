@@ -1,4 +1,4 @@
-// Sani 1.11.7. Trusted visible DOM host transcription.
+// Sani 1.11.8. Trusted visible DOM host transcription.
 // One prior market-host-next reservation is mandatory. This module never opens a
 // browser, switches tabs, infers a URL, logs in, calls a service or clicks.
 // The operator performs ONE permitted action and checks the live UI for a
@@ -13,8 +13,11 @@ export async function readVisible(tab,store){
     const sel=bz?'section#reviews[aria-labelledby="app-reviews-heading"]':'.user-review-wrapper'
     if(!main||!['myket','bazaar'].includes(market)||document.querySelectorAll('main').length!==1||
        main.querySelectorAll(sel).length!==1||main.querySelectorAll('h1').length!==1||
-       /captcha|verify you are human|too many requests|access denied|خطا در دریافت|من ربات نیستم/i.test(document.body.innerText))throw Error('stop: invalid or restricted page')
+       /captcha|verify you are human|too many requests|access denied|من ربات نیستم/i.test(document.body.innerText))throw Error('stop: invalid or restricted page')
     const g=main.querySelector(sel)
+    if(/خطا در دریافت/.test(document.body.innerText)&&
+       !Array.from(g.querySelectorAll('[role="alert"]')).some(x=>x.clientHeight&&/خطا در دریافت/.test(x.innerText)))
+       throw Error('unattributed error')
     const reviewObject=e=>bz||!e.closest('.review-summary-wrapper')
     const arts=Array.from(g.querySelectorAll(bz?'article':'.comment-wrapper>.comment-box')).filter(reviewObject)
     const visible=x=>!!(x.clientHeight&&x.clientWidth)
@@ -30,9 +33,11 @@ export async function readVisible(tab,store){
         if(n.getAttribute('aria-busy')==='true'||n.matches('[data-package],[data-review-for],[data-promotion],[data-advertiser],[data-app-id],[data-product],[data-store]'))throw Error('unresolved article ancestry')
       }
       const m=a.querySelector(':scope>div[class$="__reviewMetadata"]')
-      const star=bz?Number(m?.querySelector('[role="img"]')?.getAttribute('aria-label')?.match(/([1-5]) of 5$/)?.[1]):
+      const rating=m?.querySelector('[role="img"],.rhyme-star-rating[aria-label]')?.getAttribute('aria-label')?.trim()
+        .replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c))
+      const star=bz?Number(rating?.match(/(?:^|\s)([1-5])\s+(?:of|از)\s+5(?:\s+ستاره)?$/)?.[1]):
                     a.querySelector('.rating-stars')?.innerText.match(/★/g)?.length
-      const date=bz?m?.querySelector(':scope>span')?.innerText:a.querySelector('.date')?.innerText
+      const date=bz?m?.querySelector(':scope>span:not(.rhyme-star-rating):not([role="img"])')?.innerText:a.querySelector('.date')?.innerText
       const clipped=p.scrollHeight>p.clientHeight+1||p.scrollWidth>p.clientWidth+1||p.getAttribute('data-truncated')==='true'||
                     /(?:^|\s)(?:excerpt|truncated|preview|short-text)(?:\s|$)/.test(p.className)
       return [p.innerText.trim(),star||null,date||null,a.getAttribute('data-app-version'),a.getAttribute('data-review-id'),clipped]

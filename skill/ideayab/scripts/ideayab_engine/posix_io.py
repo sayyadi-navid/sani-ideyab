@@ -126,8 +126,17 @@ def publish(path,payload,*,rotate=False,before=None,after=None):
     path=checked(path)
     with directory(path.parent) as fd:
         name=path.name
-        if regular(fd,name) is not None and not rotate:
-            raise FileExistsError('destination exists')
+        if not rotate:
+            # A competing publisher can still own a staging name for this inode
+            # between link and unlink. Never open or trust an occupied destination.
+            try:
+                os.stat(name,dir_fd=fd,follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                raise FileExistsError('destination exists')
+        else:
+            regular(fd,name)
         tmp='.pending-'+secrets.token_hex(20)
         raw=os.open(tmp,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600,dir_fd=fd)
         try:

@@ -22,7 +22,7 @@ def check_delivery(d, wheelhouse):
     subprocess.run([*pip,'--only-binary=:all:','--require-hashes','-r',root/'tests/report-lock.txt'],
                    check=True,cwd=d,timeout=240)
     if wheelhouse:
-        package,=Path(wheelhouse).resolve().glob('ideayab_engine-1.11.7-*.whl')
+        package,=Path(wheelhouse).resolve().glob('ideayab_engine-1.11.8-*.whl')
     else:
         package=d/'source'
         shutil.copytree(root/'skill',package/'skill',ignore=shutil.ignore_patterns(
@@ -33,6 +33,7 @@ def check_delivery(d, wheelhouse):
     child=dict(os.environ,PATH=str(binary.parent)+os.pathsep+os.environ.get('PATH',''),
                PYTHONUTF8='1',PIP_NO_INDEX='1')
     child.pop('PYTHONPATH',None)
+    child['SANI_TEST_HTML']=str(d/'synthetic.html')
     subprocess.run([binary,'-B',root/'tests/delivery.py'],check=True,cwd=d,env=child,timeout=600)
 
 
@@ -65,6 +66,8 @@ def main():
         status=run(new/done['python'],'sani-doctor','--workspace',d/'case','--browser',args.browser,'--probe-browser')
         if status['http_plan']!='PLAN_READY' or status['interactive']['check']!='PASS' or not status['python']['venv']:
             raise RuntimeError('failed independent runtime probe')
+        subprocess.run([new/done['python'],'-I','-B',launcher.parents[2]/'tests/report_browser.py',
+                        d/'synthetic.html',args.browser],cwd=d,timeout=120,check=True)
         print('Isolated Playwright',status['interactive']['playwright'],'offline continuity verified')
 
 if __name__=='__main__':

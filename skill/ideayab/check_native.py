@@ -10,7 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 SCRIPTS = ROOT / 'scripts'
-EXPECTED = {'product': '1.11.7', 'build': '7ROUTES'}
+EXPECTED = {'product': '1.11.8', 'build': '8DECISION'}
 
 
 def verify_tree():
@@ -44,9 +44,9 @@ def verify_tree():
             'scripts/ideayab_engine/fonts/Vazirmatn-Regular.ttf',
             'scripts/ideayab_engine/fonts/Vazirmatn-Bold.ttf',
             'scripts/ideayab_engine/fonts/OFL.txt',
-            'scripts/ideayab_engine/delivery_analysis.py',
+            'scripts/ideayab_engine/delivery_analysis.py','scripts/ideayab_engine/decision_book.py',
             'scripts/ideayab_engine/delivery.py', 'scripts/ideayab_engine/delivery_report.py',
-            'references/delivery.md','references/routes.md',
+            'references/delivery.md','references/routes.md','references/decision-book.md',
             'scripts/ideayab_engine/review_route.py'} <= seen:
         raise ValueError('incomplete Skill manifest')
     for path in SCRIPTS.rglob('*'):

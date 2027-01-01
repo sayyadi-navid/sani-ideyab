@@ -359,6 +359,14 @@ def assets(regular,bold,mascot):
             read(bold,ttf,5000000) if bold else None,
             read(mascot or Path(__file__).parent/'sani_assets'/'mascot.png',b'\x89PNG\r\n\x1a\n',5000000))
 
+def illustration(pg,files):
+    # Pose is chosen by the renderer, never by evidence or by a file name from the host.
+    pose=pg.get('pose')
+    if pose not in ('aha','research','think','concern','wave','rest'):
+        return files[2]
+    return (Path(__file__).parent/'sani_assets'/(pose+'.png')).read_bytes()
+
+
 def html(book,files):
     def encode(data):
         return base64.b64encode(data).decode('ascii')
@@ -388,6 +396,22 @@ nav{max-width:595.28pt;margin:8pt auto;padding:6pt 12pt}summary{cursor:pointer;c
 """
     css+='nav.annex{background:white;overflow-wrap:anywhere;padding:18pt}nav.annex details{padding:5pt;margin:5pt 0;border-top:1px solid #d6e3df}nav.annex p{margin:5pt 0}nav.annex summary{font-weight:bold}@media print{.annex{display:none}}'
     css+='.pet{object-fit:contain;print-color-adjust:exact}'
+    css+="""
+.flow .blocks{gap:10pt;margin-top:10pt}
+.flow .pet{float:left;width:74pt;height:74pt;margin:12pt 0 2pt 9pt}
+.flow .story{border:.7pt solid #dae8e4;padding:8pt 14pt;border-radius:6pt;background:white;
+font-size:10.5pt;line-height:1.64;overflow-wrap:anywhere;break-inside:avoid}
+.flow .story.teal{background:#eaf5f1}.flow .story.warm{background:#fcf4e9}
+.flow .story h4{font-size:11pt;margin:0 0 3pt}.flow .story.warm h4{color:#835320}
+.flow .blocks{clear:both}.flow .sub{max-width:82%}
+.flow a{color:#09635f;text-underline-offset:3px}
+.links{display:flex;gap:6pt;align-items:center;flex-wrap:wrap;font-size:9pt;color:#526b74}
+.links a{padding:4pt 9pt;background:#e4f2ef;border-radius:5pt;font-weight:700}
+.flow :target{outline:2px solid #d79940}
+@media screen and (max-width:680px){.flow .story,.flow .story h4,.flow .links{font-size:15px}
+.flow .pet{width:62px;height:62px}.flow .sub{max-width:none}.flow .links a{padding:9px}}
+@media print{.flow .blocks{gap:6pt}.flow .block{min-height:0}.flow .pet{height:60pt;width:60pt}}
+"""
     def e(s):
         return escape(str(s)).replace('\n','<br>')
     def cell(t,x):
@@ -401,11 +425,23 @@ nav{max-width:595.28pt;margin:8pt auto;padding:6pt 12pt}summary{cursor:pointer;c
     for i,pg in enumerate(book,1):
         num=fa(f'{i:02d}')
         tag='h1' if i==1 else 'h2'
-        out('<section id="p'+str(i)+'" class="'+('front' if i==1 else 'sheet')+'"><header><span>پروندهٔ تصمیم محصول • خصوصی</span><strong dir="ltr">SANI / IDEYAB</strong></header>')
+        out('<section id="p'+str(i)+'" class="'+('flow' if pg.get('flow') else 'front' if i==1 else 'sheet')+'"><header><span>پروندهٔ تصمیم محصول • خصوصی</span><strong dir="ltr">SANI / IDEYAB</strong></header>')
+        if pg.get('flow'):
+            out('<img class="pet" alt="سانی" src="data:image/png;base64,'+encode(illustration(pg,files))+'">')
         out('<div class="eyebrow">'+num+' / '+e(pg['part'])+'</div><'+tag+'>'+e(pg['title'])+'</'+tag+'><p class="sub">'+e(pg['sub'])+'</p><div class="blocks">')
         for kind,h,a in pg['blocks']:
-            cl=kind+(' '+a[2] if kind=='box' else '')
-            out(f'<div class="block {cl}" style="--h:{h}pt">')
+            cl=kind+(' '+a[2] if kind in ('story','box') else '')
+            dest=(' id="'+e(a[4])+'"') if kind=='story' and a[4] else ''
+            out(f'<div class="block {cl}"{dest} style="--h:{h}pt">')
+            if kind=='story':
+                label=e(a[0])
+                if a[5]:
+                    label='<a rel="noreferrer" href="'+e(a[5])+'">'+label+' ↗</a>'
+                out('<h4>'+label+'</h4><p>'+e(a[1])+'</p>')
+            if kind=='links':
+                out('<span>'+e(a[0])+'</span>')
+                for key,label in a[1]:
+                    out('<a href="#'+e(key)+'"><bdi>'+e(label)+'</bdi></a>')
             if kind=='text':out('<p>'+e(a[0])+'</p>')
             if kind=='box':out(cell(a[0],a[1]))
             if kind=='heading':out('<h3>'+e(a[0])+'</h3>')
@@ -430,6 +466,49 @@ nav{max-width:595.28pt;margin:8pt auto;padding:6pt 12pt}summary{cursor:pointer;c
         out('</div><footer><span>سانی | پروندهٔ تصمیم محصول</span><b>'+num+'</b><span>پیش‌نویس خصوصی</span></footer></section>')
     out('</body></html>')
     return ''.join(parts)
+
+
+def searchable(data,files,pdf):
+    """Give Vazirmatn's contextual glyphs their logical Persian Unicode values.
+
+    Restrict glyph indices to the two distributed font digests. The mapping only
+    changes PDF text extraction. Custom licensed fonts keep their own maps.
+    """
+    import hashlib
+    from unicodedata import normalize
+    pinned={'f635fdbea28f265de395ba83b4b1570dcf2f58d13c65469e61903b1c2d2ae723',
+            'b69fd4c680b8f3f225feabcc655a2c585d97627b8f5f5c0f9985e894069f3a56'}
+    if not all(f and hashlib.sha256(f).hexdigest() in pinned for f in files[:2]):
+        return data
+    # Stylistic alternates without a scalar cmap entry, from the OFL fonts'
+    # uniXXXX glyph names. The bold and regular faces share this order.
+    other={'پ':(0x423,0x424,0x425,0x426,0x428,0x429,0x42a,0x42b),
+           'ے':(0x452,), 'ۓ':(0x455,),
+           'ی':(0x46b,0x46c,0x46d,0x46e,0x470,0x471,0x472,0x473),
+           'ب':(0x499,0x49a,0x49c,0x49d),'ت':(0x4a3,0x4a5),'ث':(0x4a9,0x4ab),
+           'م':(0x4f3,0x4f5),'ه':(0x4fe,),'ي':(0x506,0x507,0x508,0x509,0x50b,0x50c,0x50d,0x50e)}
+    with pdf.open(stream=data,filetype='pdf') as doc:
+        seen=set()
+        for pg in doc:
+            for fid,_,_,name,*_ in pg.get_fonts():
+                if fid in seen or name not in ('Vazirmatn Regular','Vazirmatn Bold'):continue
+                seen.add(fid)
+                f=pdf.Font(fontbuffer=files[int(name.endswith('Bold'))])
+                glyphs={f.has_glyph(cp):normalize('NFKC',chr(cp))
+                        if 0xfb50<=cp<=0xfdff or 0xfe70<=cp<=0xfefc else chr(cp)
+                        for cp in f.valid_codepoints()}
+                glyphs.update((i,ch) for ch,ids in other.items() for i in ids)
+                pairs=[f"<{i:04X}><{s.encode('utf-16-be').hex()}>" for i,s in sorted(glyphs.items()) if i]
+                groups=[pairs[j:j+80] for j in range(0,len(pairs),80)]
+                body='\n'.join(f'{len(g)} beginbfchar\n'+'\n'.join(g)+'\nendbfchar' for g in groups)
+                kind,value=doc.xref_get_key(fid,'ToUnicode')
+                require(kind=='xref','missing PDF character map')
+                key=int(value.split()[0])
+                raw=doc.xref_stream(key)
+                require(b'endcodespacerange' in raw and b'endcmap' in raw,'invalid PDF character map')
+                doc.update_stream(key,raw.split(b'endcodespacerange')[0]+b'endcodespacerange\n'+
+                                  body.encode('ascii')+b'\nendcmap'+raw.split(b'endcmap')[-1])
+        return doc.tobytes(garbage=3,deflate=True)
 
 
 def print_document(book,files):
@@ -458,6 +537,9 @@ def print_document(book,files):
     doc=pdf.open()
     doc.set_metadata(dict(title='سانی | پروندهٔ تصمیم محصول',author='Sani | IdeYab'))
     image_id=0
+    portraits={}
+    anchors={}
+    links=[]
     def rect(x,y,w,h,fill,border=None,r=0):
         pg.draw_rect((x,y,x+w,y+h),color=rgb(border),fill=rgb(fill),width=.65,
                      radius=min(.48,r/min(w,h)) if r else None)
@@ -499,17 +581,41 @@ def print_document(book,files):
         text(43,774,508,20,'سانی | پروندهٔ تصمیم محصول',8.1,False,gray)
         text(43,774,508,20,'پیش‌نویس خصوصی',8.1,False,gray,'left')
         text(265,774,65,20,num,9.1,True,green,'center')
-        text(43,86,508,20,num+' / '+p['part'],8.4,True,green)
-        text(43,109,508,39,p['title'],21 if i==1 else 18.5,True)
-        text(43,155 if i==1 else 147,508,40,p['sub'],10.3 if i==1 else 10,False,gray)
+        flow=p.get('flow')
+        if flow:
+            pose=p['pose']
+            reuse=portraits.get(pose,0)
+            portraits[pose]=pg.insert_image((42,81,132,171),xref=reuse,
+                                            stream=None if reuse else illustration(p,files))
+        xx,ww=(140,411) if flow else (43,508)
+        text(xx,86,ww,20,num+' / '+p['part'],8.4,True,green)
+        text(xx,109,ww,39,p['title'],14 if flow and len(p['title'])>39 else 19 if flow else 21 if i==1 else 18.5,True,lh=1.32 if flow else 1.64)
+        text(xx,151 if i==1 else 147,ww,41,p['sub'],10.3 if i==1 else 10,False,gray)
         blocks=p['blocks']
         y=192
         gap=max(7,min(23,(553-sum(q[1]for q in blocks))/max(1,len(blocks)-1)))
         cover=(205,326,421,545,581,668)
         for ix,(k,h,a) in enumerate(blocks):
-            if i==1:y=cover[ix]
+            if flow:gap=10
+            elif i==1:y=cover[ix]
             require(y+h<=754,'too many blocks on a printed page '+str(i))
-            if k=='decision':
+            if k=='story':
+                label,body,tone,top,key,url=a
+                if key:anchors[key]=(i-1,y)
+                rect(43,y,509,h,{'warm':'#fcf4e9','teal':tint}.get(tone,'#ffffff'),line,7)
+                text(58,y+8,478,top,label,11,True,green if tone!='warm' else '#8a5118')
+                text(58,y+top+10,478,h-top-16,body,10.5)
+                if url:
+                    links.append((i-1,(55,y+4,539,y+top+8),None,url))
+                    rule(450,y+top+5,84,green)
+            elif k=='links':
+                text(420,y+6,130,24,a[0],9.8,True,gray)
+                for j,(dest,label) in enumerate(a[1]):
+                    left=355-62*j
+                    rect(left,y+2,58,28,tint,line,6)
+                    text(left+1,y+6,56,21,label,9.5,True,green,'center',label.isascii())
+                    links.append((i-1,(left,y+2,left+58,y+30),dest,None))
+            elif k=='decision':
                 rect(43,y,509,h,tint,line,8);rect(43,y,4,h,green)
                 rect(59,y+13,76,20,'#f3e8d7',None,2)
                 text(60,y+14,74,18,a[2],8.2,True,amber,'center',True)
@@ -563,8 +669,15 @@ def print_document(book,files):
                              'center' if slot in center else 'right',latin,1.53)
                     yy+=rh
             y+=h+gap
+    for page_id,area,dest,url in links:
+        if url:
+            target=dict(kind=pdf.LINK_URI,uri=url)
+        else:
+            number,top=anchors[dest]
+            target=dict(kind=pdf.LINK_GOTO,page=number,to=pdf.Point(0,top-12))
+        doc[page_id].insert_link(dict(target,**{'from':pdf.Rect(area)}))
     doc.set_toc([[1,p['title'],n]for n,p in enumerate(book,1)])
     data=doc.tobytes(garbage=4,deflate=True)
     doc.close()
-    return data
+    return searchable(data,files,pdf)
 

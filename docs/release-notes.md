@@ -1,21 +1,23 @@
-# سانی ۱٫۱۱٫۷ | Sani 1.11.7
+# سانی ۱٫۱۱٫۸ | Sani 1.11.8
 
-## بررسی نظرها در همان طرح پژوهش
+## از تصمیم محصول تا متن نظر
 
-- پیش از شروع، سانی هزینهٔ بازکردن صفحه، دریافت نظرهای بعدی و نمایش متن کامل را برآورد می‌کند. پس از شناسایی رقبا، صف واقعی را با بودجهٔ تأییدشده تطبیق می‌دهد.
-- در بازار، سانی برای ادامهٔ نظرها همان محصول و همان تب را بررسی می‌کند. در مایکت، بازکردن خلاصه را از دریافت نظر تازه جدا می‌کند.
-- در گزارش فارسی PDF و HTML، وضعیت اتصال هر فروشگاه، ادامه‌های موفق و پایان‌های مستند را کنار تحلیل محصول ببینید.
+- صفحهٔ اول گزارش فارسی، پرسش محصول، دلیل پیشنهاد، ریسک اصلی و آزمون بعدی را کنار هم می‌آورد.
+- در PDF و HTML از هر تصمیم به متن کامل نظرهای منتخب بروید. ادعای ناشر، تجربهٔ کاربر، شاهد مخالف و فرضیهٔ طراحی جدا نمایش داده می‌شوند.
+- برنامه‌ها را با توجه به نقششان در انتخاب کاربر مقایسه کنید. برای هر قابلیت، تعداد صفحه‌ها و تعداد برنامه‌های متمایز را جدا ببینید.
+- سانی در مرورگر محلی، اتصال امن بازار را هنگام باز کردن نخستین صفحهٔ مجاز همان فروشگاه بررسی می‌کند. ادامهٔ نظرها در همان تب و در بودجهٔ مصوب انجام می‌شود.
 
-[دریافت اسکیل برای Codex](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.7/sani-ideyab-v1.11.7-skill.zip) · [راهنمای نصب روی ویندوز و لینوکس](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.7/docs/quickstart.fa.md)
+[دریافت اسکیل برای Codex](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.8/sani-ideyab-v1.11.8-skill.zip) · [نصب روی ویندوز و لینوکس](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.8/docs/quickstart.fa.md)
 
-در یک گفت‌وگوی تازه، اسکیل «ideayab» را انتخاب کنید. از سانی بخواهید ابتدا نسخه و مسیر مرورگر را بررسی کند و زمان و بودجهٔ کل پژوهش را یک‌جا نشان دهد.
+اسکیل `ideayab` را در گفت‌وگویی تازه انتخاب کنید. پیش از شروع پژوهش، شناسهٔ ساخت `8DECISION` را بررسی کنید.
 
-## Review collection within one approved study
+## Trace product decisions to the original review
 
-- Estimate the cost of opening product pages, reading more reviews and expanding individual texts. Recalculate the work against the approved budget once the queue is ready.
-- Keep Bazaar reviews tied to the same product and browser tab. Distinguish Myket summary controls from newly observed reviews.
-- See connection checks, successful continuations and documented ends by store in the illustrated Persian PDF and HTML report.
+- Start with the product question, recommendation, main risk and next experiment in the illustrated Persian report.
+- Follow links in the PDF and HTML to the selected reviews. Compare publisher claims, user experience, counterevidence and design hypotheses separately.
+- Compare roles and feature claims by store listing and distinct app. Review acceptance criteria and worked examples with the product team.
+- The local browser checks Bazaar’s secure connection on the first authorized product page. Subsequent review actions stay in that tab and within the study budget.
 
-[Download the Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.7/sani-ideyab-v1.11.7-skill.zip) · [Windows and Linux setup](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.7/docs/quickstart.md)
+[Download the Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.8/sani-ideyab-v1.11.8-skill.zip) · [Windows and Linux setup](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.8/docs/quickstart.md)
 
-Select the project’s ideayab Skill in a new conversation and check for build 7ROUTES before starting a fresh study.
+Select the `ideayab` Skill in a fresh conversation and verify build `8DECISION` before starting a new study.

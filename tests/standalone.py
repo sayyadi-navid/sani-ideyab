@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as tmp:
         raise RuntimeError('preflight must not leave a study or grant')
     print('Manifest and offline preflight verified', report['verified_files'])
     version = run('--build-info')
-    if version != {'product': '1.11.7', 'build': '7ROUTES'}:
+    if version != {'product': '1.11.8', 'build': '8DECISION'}:
         raise RuntimeError('wrong skill version')
     status = run('host-capabilities', '--workspace', workspace)
     if status['storage']['workspace'] != 'SUPPORTED':
