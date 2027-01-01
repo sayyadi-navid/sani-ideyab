@@ -394,6 +394,38 @@ class Delivery(unittest.TestCase):
 
 
 
+    def test_page_signals_are_local_observations_and_missing_is_unknown(self):
+        from ideayab_engine.study_sources import _Signals, derive
+        dom=('<main><div class="app__titleGroup"><div class="app__author">'
+             '<a href="/developer/example">ناشر نمونه</a></div>'
+             '<div class="app__tags">پرداخت درون‌برنامه‌ای</div></div>'
+             '<dl class="app__stat"><dt>حجم</dt><dd>۱۲ مگابایت</dd></dl>'
+             '<div class="app__gallery"><img src="never-loaded.png"></div></main>')
+        seen=_Signals('bazaar').extract(dom)
+        self.assertEqual((seen['size'],seen['publisher'],seen['gallery_elements']),
+                         ('۱۲ مگابایت','ناشر نمونه',1))
+        self.assertIn('iap',seen)
+        self.assertNotIn('iap',_Signals('bazaar').extract('<main><p>پرداخت درون‌برنامه‌ای</p></main>'))
+        myket=_Signals('myket').extract('<main><div class="tbl-app-detail">'
+            '<div>سازنده <span>ناشر الف</span></div><div>تعداد نظرات <span>۱۰</span></div></div>'
+            '<footer>سازنده ناشر ب</footer></main>')
+        self.assertEqual(myket['display_count'],'۱۰')
+        self.assertEqual(myket['publisher'],'ناشر الف')
+        self.assertNotIn('iap',myket)
+        entry=dict(task=dict(id='p',stage='profile',listing_id='a',provider='bazaar',package='test.pkg'),
+                   pdp_capture=dom,pdp_validation=dict(usable=True),pdp_observed_url='https://example.org')
+        p=dict(application='direct',store='bazaar',package='test.pkg',url=entry['pdp_observed_url'],
+               receipt_sha256=fingerprint(entry))
+        query=dict(task=dict(id='q',stage='discovery',provider='bazaar',query='شمارش',page=1),
+                   attempt_id='q',status='ok',returned_cards=2,new_listings=1)
+        case=dict(native_page_analysis=dict(worklist=dict(rows=[])),receipts=[query,entry],
+                  registry=[dict(listing_id='a',observations=[dict(task_id='q')]*2)])
+        data=derive(case,{'a':p})
+        self.assertEqual(data['searches'][0]['competitive'],1)
+        self.assertEqual(data['observations']['a']['publisher'],'ناشر نمونه')
+        entry['pdp_capture']+=' '
+        self.assertFalse(derive(case,{'a':p})['observations'])
+
     def test_product_graph_rejects_drift_and_requires_observable_cases(self):
         from ideayab_engine import product_study as study
         packet=study.blank()

@@ -91,9 +91,11 @@ def build(receipt,proposal):
     specs=(packet or {}).get('specs',{})
     trace={r['id']:study.trace(r,texts,specs.get(r['id'],{}),comparison) for r in rows}
     link=lambda key:{z['id']:z[key] for z in rows}
+    from .study_sources import derive
+    research=derive(receipt,pages)
     sections=dict(scope=receipt['scope'],evidence=dict(pages=pages,experience=texts,
             accepted_sha256=receipt['coverage']['evidence_sha256'],source_sha256=fp(proposal)),
-        research=dict(method=m['method'],contexts=dict(Counter(x['cohort'] for x in texts.values()))),
+        research=dict(sources=research,method=m['method'],contexts=dict(Counter(x['cohort'] for x in texts.values()))),
         competition=dict(publisher=comparison,reach=reach.measure(pages)),
         opportunity=dict(summary=proposal['summary'],distinction=proposal['distinction'],
                          brief=(packet or {}).get('brief'),editorial=editorial),
