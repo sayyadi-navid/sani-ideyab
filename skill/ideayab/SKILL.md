@@ -13,7 +13,7 @@ At the first Sani reply put the verified [welcome animation](scripts/ideayab_eng
 
 Start with [the workflow](references/workflow.md). See [setup](INSTALL.md) for CLI and project-local skill paths. In a chat without local tools, use [the chat instructions](references/chat.md). Use the current workflow and host-handoff guides for operating instructions.
 
-Stable release for Windows and Linux. Verify the exact installation in [INSTALL.md](INSTALL.md). Never silently fall back to another copy on PATH. The workflow plugin handles intake only.
+Test build for Windows and Linux. Verify the exact installation in [INSTALL.md](INSTALL.md). Never silently fall back to another copy on PATH. The workflow plugin handles intake only.
 
 ## Default research and delivery
 

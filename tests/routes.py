@@ -308,21 +308,23 @@ class RouteHealth(unittest.TestCase):
                 ctx=host.browser.new_context.return_value
                 tab=ctx.new_page.return_value
                 ctx.pages=[tab]
-                req=MagicMock()
-                req.request.method='GET'
-                req.request.url=route.CONTROL['url']
-                req.request.frame=tab.main_frame
-                req.request.redirected_from=None
-                req.request.is_navigation_request.return_value=True
+                gate=ctx.new_cdp_session.return_value
+                gate.send.return_value={'frameTree':{'frame':{'id':'main'}}}
+                req=dict(frameId='main',requestId='ONE',resourceType='Document',
+                         request=dict(url=route.CONTROL['url'],method='GET'))
                 tab.title.return_value='Accordion Example'
                 doc=MagicMock(status=code)
                 doc.security_details.return_value=dict(protocol=protocol)
                 doc.request.sizes.return_value=dict(responseBodySize=size)
-                doc.url=tab.url='https://invalid.example/' if redirect else req.request.url
+                doc.url=tab.url=route.CONTROL['url']
                 def goto(url,**opts):
-                    self.assertEqual(url,req.request.url)
+                    self.assertEqual(url,route.CONTROL['url'])
                     self.assertLessEqual(opts['timeout'],15000)
-                    ctx.route.call_args.args[1](req)
+                    pause=gate.on.call_args.args[1]
+                    pause(req)
+                    pause(dict(req,requestId='IMG',resourceType='Image'))
+                    if redirect:
+                        pause(dict(req,requestId='TWO',redirectedRequestId='ONE'))
                     return doc
                 tab.goto.side_effect=goto
                 check=route.tls_check(host)
@@ -330,7 +332,10 @@ class RouteHealth(unittest.TestCase):
                 self.assertEqual(check['requests'],1)
                 self.assertEqual(check['store_health'],'UNKNOWN')
                 self.assertEqual(check['store_requests'],0)
-                req.continue_.assert_called_once()
+                sent=[c.args[1]['requestId'] for c in gate.send.call_args_list if c.args[0]=='Fetch.continueRequest']
+                denied=[c.args[1]['requestId'] for c in gate.send.call_args_list if c.args[0]=='Fetch.failRequest']
+                self.assertEqual(sent,['ONE'])
+                self.assertEqual(denied,['IMG','TWO'] if redirect else ['IMG'])
                 ctx.close.assert_called_once()
 
     def test_failed_control_cannot_authorize_store(self):

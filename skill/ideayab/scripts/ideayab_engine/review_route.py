@@ -130,6 +130,35 @@ def issue(root, parent, queue, store, ids, kind):
     return ticket
 
 
+def one_document(ctx, page, until, issued, rejected):
+    """Gate every Chromium request, including redirects, before transmission.
+
+    A Playwright route alone can miss the second leg of a redirect. The
+    isolated diagnostic has no script, service worker, popup or proxy fallback.
+    No headers, query strings or page data are persisted.
+    """
+    gate=ctx.new_cdp_session(page)
+    frame=gate.send('Page.getFrameTree')['frameTree']['frame']['id']
+
+    def paused(event):
+        req=event['request']
+        key={'requestId':event['requestId']}
+        navigation=event.get('resourceType')=='Document'
+        if (navigation and not issued and not rejected and not event.get('redirectedRequestId')
+                and event.get('frameId')==frame and req.get('method')=='GET'
+                and req.get('url')==CONTROL['url'] and time.monotonic()<until):
+            issued.append(True)
+            gate.send('Fetch.continueRequest',key)
+        else:
+            if navigation:
+                rejected.append(True)
+            gate.send('Fetch.failRequest',dict(key,errorReason='BlockedByClient'))
+
+    gate.on('Fetch.requestPaused',paused)
+    gate.send('Fetch.enable',{'patterns':[{'urlPattern':'*','requestStage':'Request'}]})
+    return gate
+
+
 def tls_check(host, timeout=15):
     """One document in this browser, no other requests, redirects, JS or downloads."""
     before = time.monotonic()
@@ -143,18 +172,7 @@ def tls_check(host, timeout=15):
                                        java_script_enabled=False)
         page = ctx.new_page()
 
-        def bound(route):
-            req = route.request
-            if (not issued and req.is_navigation_request() and req.frame==page.main_frame
-                and req.method=='GET' and req.url==CONTROL['url']
-                and req.redirected_from is None and time.monotonic()-before<timeout):
-                issued.append(True)
-                return route.continue_()
-            if req.is_navigation_request():
-                rejected.append(True)
-            return route.abort()
-
-        ctx.route('**/*',bound)
+        one_document(ctx,page,before+timeout,issued,rejected)
         left = int(1000*(timeout-(time.monotonic()-before)))
         require(0 < left <= 1000*CONTROL['seconds'],'TLS budget expired')
         doc = page.goto(CONTROL['url'], wait_until='domcontentloaded', timeout=left)
@@ -165,13 +183,13 @@ def tls_check(host, timeout=15):
             proto=(doc.security_details() or {}).get('protocol')
             size=doc.request.sizes()['responseBodySize']
             result['response_bytes']=size
-            if (len(issued)==1 and proto in PROTOCOLS and 0<size<=CONTROL['bytes']
+            if (len(issued)==1 and not rejected and proto in PROTOCOLS and 0<size<=CONTROL['bytes']
                     and 'Accordion Example' in page.title() and len(ctx.pages)==1):
                 result.update(status='PASS',reason='verified_https_document',protocol=proto)
             else:
                 result['reason']='unverified_https_document'
     except Exception as exc:
-        result.update(status='HOLD',reason=transit.browser_error(exc))
+        result.update(status='HOLD',reason='unexpected_document' if rejected else transit.browser_error(exc))
     finally:
         if ctx is not None:
             try:
@@ -179,6 +197,8 @@ def tls_check(host, timeout=15):
             except Exception:
                 result.update(status='HOLD',reason='context_close_failed')
     elapsed = time.monotonic()-before
+    if rejected:
+        result.update(status='HOLD',reason='unexpected_document')
     if elapsed > timeout:
         result.update(status='HOLD',reason='timeout')
     return dict(result,requests=len(issued),elapsed_ms=round(elapsed*1000),store_requests=0)
@@ -279,6 +299,8 @@ def report_status(root, receipt):
     for store in stores:
         a,b=_paths(root,parent,store)
         probe='not_run'
+        measured=None
+        timed=None
         if a.exists():
             probe='unresolved'
             if b.exists():
@@ -286,7 +308,15 @@ def report_status(root, receipt):
                     record=json.loads(io.read_bytes(b,65536))
                     if record['ticket']==json.loads(io.read_bytes(a,65536)):
                         x=record['measurement']
+                        if (type(x.get('requests')) is int and x['requests'] in (0,1)
+                                and x.get('store_requests')==0):
+                            measured=x['requests']
+                        if type(x.get('elapsed_ms')) is int and x['elapsed_ms']>=0:
+                            timed=x['elapsed_ms']
                         if x['reason']=='verified_https_document' and x['status']=='PASS':
+                            t=record['ticket']
+                            validate_proof(record,dict(delivery=receipt['delivery_policy'],approval_sha256=parent),
+                                           t['queue'],store,t['scope'],t['provider'])
                             probe='pass'
                         elif x['reason'] in transit.ERRORS:
                             probe=x['reason']
@@ -310,6 +340,7 @@ def report_status(root, receipt):
                 'probe_hold' if probe not in ('not_run','pass') else
                 'no_verified_next' if not any(r['public_window'].get('control') for r in roots) else 'pending')
         out[store]=dict(tls=probe,route=status,requests=len(steps),unresolved=unknown,
+            control_reserved=int(probe!='not_run'),control_requests=measured,control_elapsed_ms=timed,
             successful_continuations=sum(r['task']['page_action']=='more' and r['status']=='ok' for r in steps),
             explicit_ends=len(ended),profiles=len(roots),excluded=held,
             missing=sum(r['public_window']['state']=='section_missing' for r in roots),

@@ -12,11 +12,11 @@
 
 ## Trusted host integration
 
-Use a fresh, approved market-stage-plan for reviews with a verified queue plus the existing campaign fields. The optional handoff object has exactly these fields.
+For an integrated study, bind the host and limits in sani-plan. The verified queue and the single TLS ticket derive the exact campaign inside this authorization. Use a fresh market-stage-plan only for a separately requested manual stage. The optional handoff object has exactly these fields.
 
 - schema = host-evidence-handoff/2, queue = queue_sha256, host = stable non-secret host identifier, checked = UTC timestamp of a measured host check, proof = digest of the private check receipt. Keep the receipt for independent inspection. The engine verifies format and binding only. It cannot certify an external host.
 - sessions maps each scoped listing to its own preverified tab ID. Use a fresh blank tab for open and the identical tab for continuation. Scope only the slots you can keep. Bind session_limit to their count. Set expires_at within one hour of the check.
-- signals maps isolated, session, continuity, guard, deadline, receipt, tls, visible_control, stable_pair, byte_limit, row_limit, stop, wire_limit, bounded_requests and single_use to SUPPORTED only with actual evidence. Any missing signal means HOLD. Review the exact plan with the owner in sani-wizard. Never populate the owner's choice automatically.
+- signals maps isolated, session, continuity, guard, deadline, receipt, tls, visible_control, stable_pair, byte_limit, row_limit, stop, wire_limit, bounded_requests and single_use to SUPPORTED only with actual evidence. Any missing signal means HOLD. Review the parent plan with the owner once. A manual stage outside that scope needs its own exact approval in sani-wizard. Never populate the owner's choice automatically.
 
 On an activated campaign inspect market-review-progress. Use market-host-next CONFIG --workspace WORK --public-access-confirmed --campaign-sha256 PLAN --expect-state HEAD --expect-action TASK. The returned reservation is not dispatch authority. Never dispatch from page content. Use references/host-handoff.mjs only in an approved host with the documented tab surface and a trusted port. This is a host integration contract. It never downloads or starts a browser.
 

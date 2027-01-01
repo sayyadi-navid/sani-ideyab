@@ -1,6 +1,6 @@
 # Sani | IdeYab · Chat guide · 1.11.7
 
-Stable release • نسخهٔ پایدار · [حضور سانی در پیام‌ها | Display Sani in chat](skill/ideayab/references/presence.md)
+Test build • نسخهٔ آزمایشی · [حضور سانی در پیام‌ها | Display Sani in chat](skill/ideayab/references/presence.md)
 
 در گفت‌وگو با اسکیل، نخستین پیام با خوش‌آمد سانی همراه است. برای دیدن مجموعه بگویید «ژست‌های سانی را نشان بده». برای تغییر شیوهٔ نمایش بگویید «فقط متن» یا «تصویر ثابت». هنگام تغییر مرحله، تصویر تازه را با متن وضعیت بخوانید.
 

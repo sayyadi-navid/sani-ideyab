@@ -221,11 +221,13 @@ class Delivery(unittest.TestCase):
         tampered=deepcopy(choice)
         tampered['route_proof']['measurement']['status']='HOLD'
         self.assertRaises(ValueError,flow.activate,deepcopy(state),tampered,self.pin)
-        host=dict(schema=handoff.VERSION,queue=q,host='test-host',checked=now.isoformat(),
+        ticket=route.issue(self.home,state['plan'],q,'bazaar',ids,'handoff')
+        host=dict(schema=handoff.VERSION,queue=q,host='test-host',checked=rc.utc().isoformat(),
                   signals=dict.fromkeys(handoff.SIGNALS,'SUPPORTED'),sessions={ids[0]:'tab-a'},proof='a'*64)
-        ticket=dict(ticket,provider='handoff',host=host['host'])
         host['proof']=fp([fp(ticket),host['host'],host['checked'],host['sessions'],host['signals'],measure])
-        proof=dict(proof,ticket=ticket,host_sha256=fp(host),probe_sha256=None)
+        packet=dict(ticket_sha256=fp(ticket),capability=host,measurement=measure)
+        proof,host=route.handoff_proof(self.home,state['plan'],q,'bazaar',ids,packet)
+        self.assertRaises((ValueError,FileExistsError),route.issue,self.home,state['plan'],q,'bazaar',ids,'local')
         managed=flow.derive(state,queue,'bazaar',None,self.pin,proof=proof,managed=host)
         copy=deepcopy(state)
         flow.activate(copy,managed,self.pin)
@@ -319,8 +321,10 @@ class Delivery(unittest.TestCase):
         result=review_route.report_status(self.home,report)['bazaar']
         self.assertEqual((result['successful_continuations'],result['explicit_ends']),(1,1))
         self.assertFalse(result['complete_claim'])
+        self.assertEqual((result['tls'],result['control_reserved'],result['control_requests']),('pass',1,1))
         final=self.cli('sani-deliver','--workspace',self.home,'--expect-receipt',report['receipt_sha256'])
         self.verify(final)
+        self.assertEqual((final['used_requests'],final['control_slots_reserved'],final['charged_actions']),(6,1,7))
         ledger=read(Path(final['report_dir'])/'ledger.json')
         self.assertEqual(sum('Newly observed synthetic text' in x['text'] for x in ledger['selected']),1)
 

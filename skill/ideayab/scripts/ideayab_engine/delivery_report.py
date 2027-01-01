@@ -99,7 +99,8 @@ def draft(receipt,model=None,diagnostics=None):
         count = lambda seq: sum(z.get('store',z.get('provider',z.get('source')))==key for z in seq)
         data.append([source.get(key,key),fa(count(entries)),fa(count(good)),fa(count(reviews)),fa(count(selected))])
     table(['منبع','مدخل','شرح معتبر','متن کامل','منتخب'],data,[24,15,20,20,21])
-    box('مصرف ثبت‌شده',fa(receipt['used_requests'])+' اقدام از '+fa(budget['requests'])+' اقدام فعال‌شده و '+fa(round(receipt['elapsed_seconds'],1))+' ثانیه از '+fa(budget['seconds'])+' ثانیهٔ موتور. زمان انتظار کاربر و تولید سند در این عدد نیست.')
+    reserved=sum(r['control_reserved'] for r in (diagnostics or {}).values())
+    box('مصرف ثبت‌شدهٔ فروشگاه',fa(receipt['used_requests'])+' اقدام از '+fa(budget['requests'])+' اقدام فعال‌شده و '+fa(round(receipt['elapsed_seconds'],1))+' ثانیه از '+fa(budget['seconds'])+' ثانیهٔ موتور. زمان انتظار کاربر و تولید سند در این عدد نیست.')
     box('وضعیت پرونده', 'وضعیت ثبت‌شده و دلیل توقف در رسید زیر آمده است. نبود کنترل ادامه به‌تنهایی شاهد انتهای نظرها نیست.')
     table(['Status','Stop reason','Gate'],[[receipt['status'],str(receipt['stop_reason'] or '-'),str(gates)]],[27,55,18],48)
     note('پوشش نامشخص باید در تصمیم نهایی باقی بماند. دفتر همراه سند شامل فهرست کامل شناسه‌ها و وضعیت‌های ثبت‌شده است.')
@@ -118,7 +119,7 @@ def draft(receipt,model=None,diagnostics=None):
                 fa(v['no_control'])+' صفحه بدون کنترل ادامه و '+fa(v['missing'])+
                 ' صفحه بدون بخش نظر ثبت شد. تعداد اقدام با نتیجهٔ نامعلوم '+fa(v['unresolved'])+
                 ' و تعداد محصول کنارگذاشته‌شده از تعامل طبق طرح '+fa(len(v['excluded']))+' است.')
-        note('هر پایان فقط به همان محصول مربوط است. نمایش خلاصه یا دیده نشدن دکمه، پایان فهرست را ثابت نمی‌کند.')
+        note('در بودجهٔ اولیه '+fa(reserved)+' جایگاه کنترل اتصال جدا از اقدام‌های فروشگاهی مصرف یا رزرو شده است. هر پایان فقط به همان محصول مربوط است. نبود دکمه شاهد پایان نیست.')
     new('رقابت','نقش‌های پیشنهادی برای بررسی','غربال بر اساس شرح منتشرشده است. تأیید قابلیت نیازمند آزمون مستقل است.')
     counts = Counter(x['application'] for x in good)
     table(['نقش اولیه','صفحه','بازار','مایکت'],
@@ -185,7 +186,8 @@ def deliver(root, args, load, expected=None):
         if analysis is not None:
             model = da.build(receipt,analysis)
         from .review_route import report_status
-        diagnostics=report_status(root,receipt) if editorial is None else {}
+        diagnostics=report_status(root,receipt)
+        control_slots=sum(v['control_reserved'] for v in diagnostics.values())
         key = fingerprint([digest,style,editorial,analysis,diagnostics])
         dest = root/('report-'+key[:20])
         if not dest.exists():
@@ -237,7 +239,9 @@ def deliver(root, args, load, expected=None):
             html=str(dest/HTML),pdf_sha256=manifest['files'][PDF]['sha256'],
             inspected=result,receipt_sha256=digest,stage=receipt['status'],
             stop_reason=receipt.get('stop_reason'),used_requests=receipt['used_requests'],
-            review_routes=diagnostics,coverage_gate=receipt['coverage']['gate_status'],reviewed=editorial is not None or model is not None,
+            review_routes=diagnostics,control_slots_reserved=control_slots,
+            charged_actions=receipt['used_requests']+control_slots,
+            coverage_gate=receipt['coverage']['gate_status'],reviewed=editorial is not None or model is not None,
             model_sha256=manifest.get('model_sha256'),
             further_collection_authorized_by_report=False)
 

@@ -86,6 +86,25 @@ class Local(unittest.TestCase):
         self.tab.locator('.comment-wrapper').first.evaluate('el=>el.setAttribute("aria-busy","true")')
         self.assertRaises(Exception,self.x.read,self.tab,task)
 
+    def test_isolated_chromium_control_supports_dispatch_guard_without_network(self):
+        from ideayab_engine import review_route
+        issued,rejected=[],[]
+        ctx=self.x.browser.new_context(offline=True,java_script_enabled=False,
+                                       service_workers='block',accept_downloads=False)
+        try:
+            tab=ctx.new_page()
+            gate=review_route.one_document(ctx,tab,time.monotonic()+10,issued,rejected)
+            self.assertTrue(gate)
+            self.assertEqual((issued,rejected),([],[]))
+            self.assertEqual(tab.url,'about:blank')
+            from playwright.sync_api import Error as BrowserError
+            # Offline context plus a reserved invalid hostname. No external traffic.
+            with self.assertRaises(BrowserError):
+                tab.goto('https://fixture.invalid/forbidden',timeout=2000)
+            self.assertEqual((issued,rejected),([],[True]))
+        finally:
+            ctx.close()
+
     def test_summary_disclosure_does_not_change_review_rows(self):
         from routes import html
         markup=html('myket','Ledger','https://myket.ir/app/org.example.stock')
@@ -100,6 +119,12 @@ class Local(unittest.TestCase):
         self.assertEqual(self.x.read(self.tab,task),before)
         self.assertEqual(before[4],[])
         self.assertEqual(len(before[5]),5)
+        self.tab.locator('.comment-box').evaluate_all('xs=>xs.slice(3).forEach(n=>n.remove())')
+        three=self.x.read(self.tab,task)
+        self.assertEqual(three[5],before[5][:3])
+        self.tab.locator('.review-summary-wrapper button').click(timeout=1500)
+        self.assertEqual(self.x.read(self.tab,task),three)
+        self.assertFalse(three[4])
 
     def test_offline_capability_probe(self):
         from ideayab_engine import readiness
