@@ -149,6 +149,27 @@ class Book:
         return self.pages
 
 
+def verified_list_ends(routes):
+    """Report a complete browser tranche only with a continuous end per profile."""
+    if not routes:
+        return 0
+    seen = set()
+    for store, route in routes.items():
+        listings = route.get('depth', {}).get('listings', [])
+        if (not listings or route.get('route') != 'observed' or
+                any(route.get(k) for k in ('failed', 'unresolved', 'excluded', 'error', 'missing')) or
+                len(listings) != route.get('profiles') or len(listings) != route.get('explicit_ends')):
+            return 0
+        for item in listings:
+            lid = item.get('listing_id', '')
+            if (not lid.startswith(store + ':') or lid in seen or not item.get('end') or
+                    item.get('state') != 'explicit_end' or item.get('last_outcome') != 'ok' or
+                    item.get('unresolved_chain') is not False):
+                return 0
+            seen.add(lid)
+    return len(seen)
+
+
 def route_text(v):
     n=(v or {}).get('requests',0)
     if not v:
@@ -168,7 +189,8 @@ def route_text(v):
     elif not n:
         reason='هیچ اقدام تعاملی ثبت نشد.'
     else:
-        reason=f'از {fa(n)} اقدام تعاملی، {fa(v.get("failed",0))} اقدام به نتیجهٔ موفق نرسید.'
+        reason=(f'از {fa(n)} اقدام تعاملی، {fa(v["failed"])} اقدام به نتیجهٔ موفق نرسید.'
+                if v.get('failed') else f'{fa(n)} اقدام تعاملی بدون خطای ثبت‌شده انجام شد.')
     if n and 'attempted_continuations' in v:
         reason+=f' از {fa(v["opens"])} اقدام برای باز کردن صفحه و {fa(v["attempted_continuations"])} تلاش برای ادامه، {fa(v["new_texts"])} متن کامل تازه ثبت شد.'
     depth=v.get('depth',{})
@@ -293,7 +315,11 @@ def compile_book(receipt,model,ledger,files):
                 route_transport_failed='اتصال مرورگر به مقصد برقرار نشد.',
                 route_unknown_limit='نتیجهٔ اقدام قطعی نیست. مسیر متوقف است.').get(receipt.get('stop_reason'),
                 'این گزارش وضعیت آخرین مرحلهٔ ثبت‌شده را نشان می‌دهد.')
-    b.card('دلیل توقف مرحله',reason+' سهم استفاده‌نشده را نمی‌توان خودکار به مرحله یا فروشگاه دیگری منتقل کرد.')
+    completed = verified_list_ends(diag) if receipt.get('stop_reason') == 'host_tranche_finished' else 0
+    if completed:
+        reason = (f'در هر یک از {fa(completed)} فهرست بررسی‌شده با مرورگر، پایان فهرست عمومی بدون شکاف ثبت شد. '
+                  'این نتیجه فقط به همان صفحه‌ها و زمان مشاهده مربوط است.')
+    b.card('نتیجهٔ مرحلهٔ مرورگر' if completed else 'دلیل توقف مرحله',reason+' سهم استفاده‌نشده را نمی‌توان خودکار به مرحله یا فروشگاه دیگری منتقل کرد.')
     gap=len(records)-len(valid)
     b.card('پوشش صفحه‌های محصول',(
         f'برای {fa(len(valid))} مدخل از {fa(len(records))} مدخل فروشگاهی شرح معتبر داریم. '

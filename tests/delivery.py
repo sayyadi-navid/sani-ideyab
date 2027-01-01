@@ -128,6 +128,25 @@ def study_case(folder):
     return a
 
 
+class TrancheOutcome(unittest.TestCase):
+    def test_report_requires_a_distinct_proven_end_per_browser_product(self):
+        from ideayab_engine.decision_book import verified_list_ends
+        row = dict(listing_id='bazaar:test.one', end=True, state='explicit_end',
+                   last_outcome='ok', unresolved_chain=False)
+        route = dict(depth={'listings':[row, dict(row, listing_id='bazaar:test.two')]},
+                     profiles=2, explicit_ends=2, route='observed')
+        self.assertEqual(verified_list_ends({'bazaar':route}),2)
+        self.assertEqual(verified_list_ends({}),0)
+        for change in (dict(end=False),dict(state='more'),dict(unresolved_chain=True),
+                       dict(last_outcome='error'),dict(listing_id=row['listing_id'])):
+            bad=deepcopy(route)
+            bad['depth']['listings'][1].update(change)
+            self.assertEqual(verified_list_ends({'bazaar':bad}),0)
+        for change in (dict(route='restricted'),dict(profiles=3),dict(excluded=['test.three']),
+                       dict(unresolved=1),dict(failed=1),dict(explicit_ends=1)):
+            self.assertEqual(verified_list_ends({'bazaar':dict(route,**change)}),0)
+
+
 class ReportFontSharing(unittest.TestCase):
     """Long books must keep distinct character maps without all-pairs stream comparison."""
     def boxes(self):
