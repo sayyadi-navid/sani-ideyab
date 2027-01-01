@@ -394,6 +394,28 @@ class Delivery(unittest.TestCase):
 
 
 
+    def test_product_graph_rejects_drift_and_requires_observable_cases(self):
+        from ideayab_engine import product_study as study
+        packet=study.blank()
+        for keys in ('brief','system'):
+            for k in packet[keys]:packet[keys][k]='فرض قابل آزمون '+k
+        shape=study.example_shape()
+        s=shape['spec']
+        s.update({k:'نمونهٔ '+k for k in study.SPEC})
+        s.update(topics=['count'],stage='prototype',decision_class='value',
+                 technical={k:'روش '+k for k in study.TECH})
+        for case in s['cases']:case.update(given='انبار',when=case['kind'],then='مشاهدهٔ نتیجه')
+        packet['specs']={'C1':s}
+        packet['quality']=[dict(attribute='سلامت',scope='شمارش',target='صفر اختلاف',
+                                method='تطبیق دفتر',failure='توقف',decisions=['C1'])]
+        rows=[dict(id='C1',priority='P1',support=['a'])]
+        args=(rows,dict(a=dict(signals=['!count'])),dict(axes={}))
+        self.assertEqual(study.validate(packet,*args)['order'],['C1'])
+        for patch in (dict(topics=['wrong']),dict(decision_class='safety'),dict(depends_on=['C1']),
+                      dict(cases=s['cases'][:-1]),dict(error=''),dict(axes=['other'])):
+            with self.subTest(patch=patch):
+                self.assertRaises(ValueError,study.validate,dict(packet,specs={'C1':dict(s,**patch)}),*args)
+
     def test_real_template_requires_authored_decision_context_without_io(self):
         from ideayab_engine import delivery_analysis as analysis
         from ideayab_engine import decision_book as book

@@ -5,7 +5,9 @@ from .execution import require
 from .models import fingerprint as fp
 from .report_pages import fa
 
-VERSION='delivery-analysis/2'
+from . import product_study as study
+
+VERSION='delivery-analysis/3'
 
 
 def template(receipt):
@@ -13,7 +15,8 @@ def template(receipt):
     editorial=dict.fromkeys(('question','rationale','alternative','next_test','sequence','price_test',
                               'stop','market_reading','evidence_limit','alternatives_test','out_of_scope'))
     return dict(schema_version=VERSION,binding=product.bind(receipt),
-        **({'editorial':editorial} if receipt['scope']['dataset']=='real' else {}),
+        study_shape=study.example_shape(),
+        **({'editorial':editorial,'study':study.blank()} if receipt['scope']['dataset']=='real' else {}),
         interpretation=cm.skeleton(receipt['scope'],pages,index), summary=None,
         distinction=None, economy=None, risk=None, decisions=[], unresolved=None)
 
@@ -81,19 +84,26 @@ def build(receipt,proposal):
         require(all(texts[k]['cohort']=='target' for k in support),'support must be in target context')
         if not counter:
             string(item['counter_gap'],1100)
+    packet=proposal.get('study')
+    if receipt['scope']['dataset']=='real' or packet is not None:
+        require(editorial is not None,'study requires an authored brief')
+        packet=study.validate(packet,rows,texts,comparison)
+    specs=(packet or {}).get('specs',{})
+    trace={r['id']:study.trace(r,texts,specs.get(r['id'],{}),comparison) for r in rows}
     link=lambda key:{z['id']:z[key] for z in rows}
     sections=dict(scope=receipt['scope'],evidence=dict(pages=pages,experience=texts,
             accepted_sha256=receipt['coverage']['evidence_sha256'],source_sha256=fp(proposal)),
         research=dict(method=m['method'],contexts=dict(Counter(x['cohort'] for x in texts.values()))),
         competition=dict(publisher=comparison,reach=reach.measure(pages)),
-        opportunity=dict(summary=proposal['summary'],distinction=proposal['distinction']),
+        opportunity=dict(summary=proposal['summary'],distinction=proposal['distinction'],
+                         brief=(packet or {}).get('brief'),editorial=editorial),
         features=dict(items=rows,basis='host_hypotheses'),ux=dict(screens=link('screen'),flows=link('flow')),
-        engineering=dict(risks=link('risk')),economics=dict(assumption=proposal['economy']),
+        engineering=dict(risks=link('risk'),study=packet,trace=trace),economics=dict(assumption=proposal['economy']),
         acceptance=dict(criteria=link('acceptance'),experiments=link('experiment')),
-        roadmap=dict(proposed=link('priority')),review=dict(mode='all_listings_contextual',
+        roadmap=dict(proposed=link('priority'),sequence=(packet or {}).get('order')),review=dict(mode='all_listings_contextual',
             human_semantic_acceptance=None,risk=proposal['risk'],unresolved=proposal['unresolved']),
         prd=dict(reviewed_sha256=fp(proposal),implementation_authorized=False,committed_mvp=[]),
-        rendered=dict(template='sani-persian/2',editorial=editorial,visibility='private'))
+        rendered=dict(template='sani-persian/3',editorial=editorial,visibility='private'))
     model=dict(schema_version=VERSION,proposal=proposal,proposal_sha256=fp(proposal),
         outcome='advisory_only',sections=sections,bindings=decision.section_hashes(sections),
         input_binding=product.bind(receipt),implementation_authorized=False,

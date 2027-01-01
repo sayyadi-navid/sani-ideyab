@@ -86,7 +86,7 @@ def deliver(root, args, load, expected=None):
         from .review_route import report_status
         diagnostics=report_status(root,receipt)
         control_slots=sum(v['control_reserved'] for v in diagnostics.values())
-        key = fingerprint([FORMAT,digest,style,editorial,analysis,diagnostics])
+        key = fingerprint(['product-study/1',FORMAT,digest,style,editorial,analysis,diagnostics])
         dest = root/('report-'+key[:20])
         if not dest.exists():
             if editorial is not None:

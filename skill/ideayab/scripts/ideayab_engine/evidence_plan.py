@@ -40,7 +40,7 @@ def compile_topics(plan,coded,index,cmp):
             sign,code=sig[0],sig[1:]
             route=rules[code]
             scope=x['cohort']
-            eligible=scope in ('target','unspecified')
+            eligible=scope=='target'
             linked=bucket.get(code,[])
             if sign=='!' and code in x['requests']:
                 x['request_families']+=linked
@@ -56,7 +56,7 @@ def compile_topics(plan,coded,index,cmp):
                     x['families'].append(k)
                     refs[k][side].add(eid)
                     if sign=='!' and code in x['requests']:
-                        refs[k]['asks'].add(eid)
+                        if eligible:refs[k]['asks'].add(eid)
                         refs[k]['ask_'+scope].add(eid)
                 action=route['action'] if eligible else 'context_only'
                 x['actions'].append(action)
@@ -71,7 +71,7 @@ def compile_topics(plan,coded,index,cmp):
     for k,t in groups.items():
         sets=refs[k]
         eligible=sets['support']|sets['counter']
-        require(eligible,'empty decision family: revise or defer')
+        require(sets['support'],'a decision needs target support: defer other contexts')
         support=sorted(sets['support'])
         counter=sorted(sets['counter'])
         leading=sets['support'] or sets['counter']
@@ -96,7 +96,8 @@ def compile_topics(plan,coded,index,cmp):
         require(f['topics'] and set(f['topics'])<=set(groups),'missing feature source')
         for k in f['topics']:feature_map[k].append(f['id'])
         f['evidence_ids']=sorted({e for k in f['topics'] for e in lookup[k]['support']})
-        f['priority']={'safety':'P0','value':'P1','option':'P2'}[f['decision_class']]
+        from .product_study import CLASSES
+        f['priority']=CLASSES[f['decision_class']]
     require(set(groups)==set(feature_map),'unresolved design family')
     for t in topics:t['features']=feature_map[t['id']]
     for path in paths:
