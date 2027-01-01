@@ -21,13 +21,18 @@ PROTOCOLS = ('TLS 1.2', 'TLS 1.3')
 IDENTITY = re.compile(r'[a-zA-Z0-9._-]{1,80}')
 
 
-def policy(mode, host, slots):
+def policy(mode, host, slots, exclude=()):
+    require(type(exclude) in (tuple,list) and len(exclude)<=5000
+            and all(isinstance(v,str) and len(v)<=300 and
+                    re.fullmatch(r'(bazaar|myket):[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+',v)
+                    for v in exclude) and len(exclude)==len(set(exclude)),
+            'use one store:package exclusion per quarantined product')
     require(mode in ('auto', 'local', 'handoff') and type(slots) is int and 1 <= slots <= 16,
             'invalid browser policy')
     require((host is None or isinstance(host, str) and IDENTITY.fullmatch(host))
             and (mode != 'handoff' or host) and (mode != 'local' or host is None),
             'provide a trusted host identity for handoff')
-    return dict(schema=VERSION, mode=mode, host=host, slots=slots, control=dict(CONTROL),
+    return dict(schema=VERSION, mode=mode, host=host, slots=slots, control=dict(CONTROL), exclude=sorted(exclude),
                 independent_check='one_distinct_bazaar_open', retry=False,
                 store_scope='current_reviewed_queue', cross_route_after_dispatch=False)
 
@@ -56,11 +61,18 @@ def estimate(spec, store, tasks=None, history=(), profiles=None):
                 end_guaranteed=False, cost_by_operation=forecast, automatic_increase=False)
 
 
+def excluded(s, queue, store):
+    blocked=set(s['plan']['delivery']['routes']['exclude'])
+    return [r['listing_id'] for r in queue['rows'] if r['store']==store and
+            store+':'+r['package'] in blocked]
+
+
 def tasks_for(s, queue, store):
     from .public_walk import scheduled
     # Match the order of the verified proposal, including direct/substitute rotation.
     ready = {r['listing_id'] for r in queue['rows']
              if r['store']==store and r['status']=='awaiting_approval'}
+    ready.difference_update(excluded(s, queue, store))
     return [t for t in scheduled(s, queue['source']) if t['provider']==store
             and t['listing_id'] in ready and t['page_action']=='open' and not t.get('session')]
 
@@ -195,12 +207,14 @@ def validate_proof(proof, parent, queue, store, ids, kind, fresh=False):
     when=rc.instant(proof['checked'])
     require(t['schema']==VERSION and t['parent']==parent['approval_sha256']
             and t['queue']==queue and t['provider']==kind and t['store']==store
-            and t['control']==CONTROL and t['scope']==ids and len(t['nonce'])==32
+            and t['control']==CONTROL and t['scope']==ids and re.fullmatch(r'[0-9a-f]{32}',t['nonce'])
             and t['host']==(route['host'] if kind=='handoff' else None)
             and rc.instant(d['issued_at'])<=start<=when<expiry<rc.instant(d['expires_at'])
             and expiry-start==timedelta(seconds=CONTROL['wall_seconds'])
             and re.fullmatch('[0-9a-f]{64}',proof['host_sha256'])
-            and m['status']=='PASS' and m['http']==200 and m['protocol'] in PROTOCOLS
+            and m['status']=='PASS' and m['reason']=='verified_https_document'
+            and type(m['http']) is int and m['http']==200 and m['protocol'] in PROTOCOLS
+            and type(m['requests']) is int and type(m['store_requests']) is int
             and m['requests']==1 and m['store_requests']==0
             and type(m['elapsed_ms']) is int and 0<=m['elapsed_ms']<=CONTROL['seconds']*1000
             and type(m['response_bytes']) is int and 0<m['response_bytes']<=CONTROL['bytes']
@@ -243,6 +257,8 @@ def choose(route, capabilities, queue, slots):
     if capabilities and route['host']:
         now=rc.utc()
         if (capabilities.get('host')==route['host'] and capabilities.get('queue')==queue
+            and set(capabilities.get('signals',{}))==set(handoff.SIGNALS)
+            and all(v==portable.YES for v in capabilities['signals'].values())
             and type(capabilities.get('slots')) is int and capabilities['slots']>=slots
             and 0 <= (now-rc.instant(capabilities['checked'])).total_seconds() <= 120
             and portable.readiness('handoff','review',capabilities.get('signals',{}))==portable.YES):
@@ -282,6 +298,8 @@ def report_status(root, receipt):
         roots=[r for r in rows if r['task']['stage']=='profile' and r.get('public_window')]
         steps=[r for r in rows if r['task'].get('page_action')]
         unknown=sum(r['status']=='interrupted_unknown' for r in steps)
+        excluded=set((receipt['delivery_policy'].get('routes') or {}).get('exclude',[]))
+        held=[r['task']['listing_id'] for r in roots if store+':'+r['task']['package'] in excluded]
         ended={r['task']['listing_id'] for r in steps if r['status']=='ok'
                and (r.get('public_window') or {}).get('state')=='explicit_end'
                and not r['public_window'].get('continuity_gap') and not r.get('public_overflow')
@@ -293,7 +311,7 @@ def report_status(root, receipt):
                 'no_verified_next' if not any(r['public_window'].get('control') for r in roots) else 'pending')
         out[store]=dict(tls=probe,route=status,requests=len(steps),unresolved=unknown,
             successful_continuations=sum(r['task']['page_action']=='more' and r['status']=='ok' for r in steps),
-            explicit_ends=len(ended),profiles=len(roots),
+            explicit_ends=len(ended),profiles=len(roots),excluded=held,
             missing=sum(r['public_window']['state']=='section_missing' for r in roots),
             no_control=sum(r['public_window']['state']=='no_public_next_observed' for r in roots),
             complete_claim=False)

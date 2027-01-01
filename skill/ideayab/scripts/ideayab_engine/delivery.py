@@ -28,6 +28,8 @@ def commands(sub):
             p.add_argument('--review-budget',help='Optional named-store public campaign limits')
             p.add_argument('--review-route',choices=('auto','local','handoff'),default='auto')
             p.add_argument('--review-host',help='Approved non-secret host identifier for evidence handoff')
+            p.add_argument('--review-exclude',action='append',default=[],metavar='STORE:PACKAGE',
+                           help='Exclude a previously unresolved product from browser actions (repeatable)')
             p.add_argument('--review-slots',type=int,default=2,help='Concurrent retained tabs; actions always serial')
             p.add_argument('--valid-for',type=int,default=86400,help='Seconds from preview to final permitted dispatch')
         elif name=='sani-run':
@@ -85,7 +87,7 @@ def contract(cfg, p):
     require(all(p['budget']['per_provider'].get(k,0) for k in d['reviews'])
             and d['maximum']==total(p['budget'],d['reviews']), 'budget or store drift')
     r=d['routes']
-    require(r==routes.policy(r['mode'],r['host'],r['slots']), 'route policy drift')
+    require(r==routes.policy(r['mode'],r['host'],r['slots'],r['exclude']), 'route policy drift')
     for store,spec in d['reviews'].items():
         limits(store,routes.available(spec,store))
     return deepcopy(d)
@@ -125,7 +127,7 @@ def prepare(args,root,load):
     reserve=load(args.review_budget) if args.review_budget else {}
     require(type(reserve) is dict,'review budget must map stores to limits')
     at=rc.utc()
-    routing=routes.policy(args.review_route,args.review_host,args.review_slots)
+    routing=routes.policy(args.review_route,args.review_host,args.review_slots,args.review_exclude)
     cfg['delivery']=dict(routes=routing,version=VERSION,build=[__version__,BUILD],case=fp(str(root)),
         config_sha256=fp(cfg),nonce=secrets.token_hex(16),issued_at=at.isoformat(),
         expires_at=(at+timedelta(seconds=args.valid_for)).isoformat(),
@@ -168,9 +170,12 @@ def check_child(parent, prior, choice):
     targets=grant['public_review_scope']['targets']
     ids=[x['listing_id'] for x in targets]
     proof=choice.get('route_proof')
+    denied=set(policy['routes']['exclude'])
+    require(all(store+':'+sel['review_set']['pages'][lid]['locator'][2] not in denied
+                for lid in ids),'previously quarantined target')
     if runtime:
         h=runtime['host']
-        require(c['listings']=='all_eligible' and c['expires_at']==policy['expires_at']
+        require(c['listings']==(ids if denied else 'all_eligible') and c['expires_at']==policy['expires_at']
                 and not runtime['rebuild'] and not runtime['ui_recovery'] and not runtime['replan_expired']
                 and h['queue_sha256']==sel['queue_sha256'] and h['slots']==c['session_limit']
                 and not h['retained'] and runtime['projection_seconds']==1 and runtime['handoff_seconds']==0,
@@ -249,6 +254,8 @@ def derive(state,queue,store,probe,approval,*,proof=None,managed=None):
                 replan_expired=False,projection_seconds=1,handoff_seconds=0)
         if proof and store=='bazaar':
             rt['transit']=_transit(store,ids,proof)
+        if parent['routes']['exclude']:
+            rule['listings']=ids
         rule.update(runtime=rt,session_limit=probe['slots'])
     cap=limits(store,spec)
     selection=dict(review_queue.select(queue,queue['queue_sha256']),review_campaign=rule,
@@ -279,6 +286,7 @@ def review(args,root,cfg,load):
     q=queue['queue_sha256']
     routing=policy['routes']
     meta=dict(store=store,queue_sha256=q,targets=ids,counts=queue['counts'][store],
+              excluded=routes.excluded(state,queue,store),
               costs=routes.estimate(policy['reviews'][store],store,tasks,state['receipts']),
               owner_choices=0,approval_sha256=args.approve_plan,automatic_replay=False)
     if args.review_preview or not ids:

@@ -296,6 +296,43 @@ class RouteHealth(unittest.TestCase):
                 self.assertRaises((ValueError,FileExistsError),route.finish,root,ticket,{},'0'*64)
                 self.assertRaises(ValueError,route.validate_proof,result,self.plan,'a'*64,'bazaar',['first'],'local')
 
+    def test_bounded_tls_document_requires_a_verified_origin_status_and_size(self):
+        from unittest.mock import MagicMock
+        route=self.route
+        for code,redirect,size,protocol,expected in (
+                (200,False,1200,'TLS 1.3','PASS'), (429,False,1200,'TLS 1.3','HOLD'),
+                (200,True,1200,'TLS 1.3','HOLD'), (200,False,262145,'TLS 1.2','HOLD'),
+                (200,False,1024,'TLS 1.0','HOLD')):
+            with self.subTest(code=code,redirect=redirect,size=size,protocol=protocol):
+                host=MagicMock()
+                ctx=host.browser.new_context.return_value
+                tab=ctx.new_page.return_value
+                ctx.pages=[tab]
+                req=MagicMock()
+                req.request.method='GET'
+                req.request.url=route.CONTROL['url']
+                req.request.frame=tab.main_frame
+                req.request.redirected_from=None
+                req.request.is_navigation_request.return_value=True
+                tab.title.return_value='Accordion Example'
+                doc=MagicMock(status=code)
+                doc.security_details.return_value=dict(protocol=protocol)
+                doc.request.sizes.return_value=dict(responseBodySize=size)
+                doc.url=tab.url='https://invalid.example/' if redirect else req.request.url
+                def goto(url,**opts):
+                    self.assertEqual(url,req.request.url)
+                    self.assertLessEqual(opts['timeout'],15000)
+                    ctx.route.call_args.args[1](req)
+                    return doc
+                tab.goto.side_effect=goto
+                check=route.tls_check(host)
+                self.assertEqual(check['status'],expected)
+                self.assertEqual(check['requests'],1)
+                self.assertEqual(check['store_health'],'UNKNOWN')
+                self.assertEqual(check['store_requests'],0)
+                req.continue_.assert_called_once()
+                ctx.close.assert_called_once()
+
     def test_failed_control_cannot_authorize_store(self):
         from unittest.mock import MagicMock
         host=MagicMock()

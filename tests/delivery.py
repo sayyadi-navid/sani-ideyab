@@ -234,6 +234,115 @@ class Delivery(unittest.TestCase):
         self.assertRaises(ValueError,flow.activate,copy,managed,self.pin)
         self.assertEqual(read(self.home/'market-report.json'),receipt)
 
+        # Exercise the installed handoff, including the two durable dispatch fences.
+        # Nothing in this test contacts a source or grants a live permission.
+        self.synthetic_chain(managed)
+
+    def synthetic_chain(self, managed):
+        import time
+        from ideayab_engine import handoff, review_route
+        cfg=read(self.plan)
+        clock=engine.FixtureClock()
+        session=engine.run(cfg,self.home,confirmed=True,approved_plan=self.pin,
+                           user_choice=managed,fixture=True,clock=clock,sleep=clock.sleep,
+                           transport=engine.FixtureTransport(self.fake,clock))
+        self.assertEqual(session['status'],'host_required')
+        data=read(self.fake)['responses']
+        for index,op in enumerate(('open','more')):
+            self.skill=bool(index)
+            state=engine.operator_state(self.home)
+            expected=state.pop('state_sha256')
+            t=next(t for t in engine.pending(state) if engine.host_action(t) and engine._can(state,t))
+            action=['market-host-next',self.plan,'--workspace',self.home,'--public-access-confirmed',
+                    '--expect-state',expected,'--expect-action',t['id'],
+                    '--campaign-sha256',managed['plan_sha256']]
+            permit=self.cli(*action)
+            self.assertTrue(permit['reservation_only'])
+            c=permit['command']
+            self.assertEqual((c['session'],c['action']),('tab-a',op))
+            self.assertEqual(c['budget']['retry'],0)
+            if index:
+                self.assertTrue(c['previous'])
+                self.assertEqual(c['control']['label'],'همه نظرها')
+            pre=dict(witness=handoff.witness(c),ready=True,single_use=True,restricted=False,
+                     at=rc.utc().isoformat())
+            bad=deepcopy(pre)
+            bad['witness']['session']='tab-b'
+            self.cli('market-handoff-claim','--workspace',self.home,'--preflight',self.save('wrong',bad),ok=False)
+            grant=self.cli('market-handoff-claim','--workspace',self.home,'--preflight',self.save('right',pre))
+            spend=['market-handoff-spend','--workspace',self.home,'--grant',self.save('grant',grant)]
+            fence=self.cli(*spend)
+            with self.assertRaises((ValueError,FileExistsError)):
+                handoff.spend(self.home,grant)
+            dispatch=rc.utc()
+            dom=data[c['url']]['body']
+            if index:
+                row=dom[dom.index('<article'):dom.index('</article>')+10]
+                fresh=row.replace('experience 1.', 'experience 6. Newly observed synthetic text.')
+                self.assertNotEqual(row,fresh)
+                marker='</div><button type="button">همه نظرها</button>'
+                self.assertIn(marker,dom)
+                dom=dom.replace(marker,fresh+'</div><button disabled type="button">همهٔ نظرها نمایش داده شد</button>')
+            start=rc.utc()
+            time.sleep(.005)
+            end=rc.utc()
+            stamp=dispatch.isoformat()
+            at=end.isoformat()
+            x=dict(witness=handoff.witness(c),dispatch=stamp,status='ok',
+                   reads=[dict(at=tm.isoformat(),digest=fingerprint(dom)) for tm in (start,end)])
+            marks=dict(started_at=c['started'],host_ready_at=c['started'],deadline=c['deadline'])
+            timing=rc.timeline(marks,stamp,at)
+            snap=dict(task_id=c['task'],checkpoint_sha256=c['checkpoint'],permit_sha256=c['permit'],
+                      status='ok',tool_calls=1,seconds=sum(timing.values()),model_seconds=0,
+                      source_receipt=hashlib.sha256(dom.encode()).hexdigest(),captured_at=at,
+                      public=True,synthetic=True,session=c['session'],observed_url=c['url'],
+                      action=op,dom=dom,prior_cursor=t['prior_cursor'],control=c['control'],document_status=200,
+                      action_timing=dict(timing,dispatch_at=stamp,host_ready_at=c['started']))
+            meter=dict(fence=fence['fence'],requests=1,wire_bytes=len(dom.encode()),
+                       elapsed_ms=max(1,round((end-dispatch).total_seconds()*1000)),adapter='test-host',enforced=True)
+            body=dict(handoff=x,snapshot=snap,meter=meter,slot=grant['slot'])
+            bad=deepcopy(body)
+            bad['handoff']['reads'][0]['digest']='0'*64
+            with self.assertRaises(ValueError):
+                engine.host_step(cfg,self.home,confirmed=True,response=bad)
+            engine.host_step(cfg,self.home,confirmed=True,response=body)
+            duplicate=self.cli('market-host-commit',self.plan,self.save('same',body),'--workspace',self.home,
+                               '--public-access-confirmed')
+            self.assertTrue(duplicate['idempotent'])
+            after=engine.operator_state(self.home)
+            self.assertEqual(len(after['receipts']),5+index)
+            last=after['receipts'][-1]
+            self.assertEqual(last['status'],'ok')
+            self.assertEqual(last['public_window']['state'],'explicit_end' if index else 'more')
+            self.assertEqual(last['public_window']['count'],5+index)
+        report=read(self.home/'market-report.json')
+        result=review_route.report_status(self.home,report)['bazaar']
+        self.assertEqual((result['successful_continuations'],result['explicit_ends']),(1,1))
+        self.assertFalse(result['complete_claim'])
+        final=self.cli('sani-deliver','--workspace',self.home,'--expect-receipt',report['receipt_sha256'])
+        self.verify(final)
+        ledger=read(Path(final['report_dir'])/'ledger.json')
+        self.assertEqual(sum('Newly observed synthetic text' in x['text'] for x in ledger['selected']),1)
+
+    def test_exact_exclusion_prevents_even_the_first_interactive_action(self):
+        spec=dict(requests=6,seconds=300,records=300,bytes=6000000,wall_seconds=500)
+        flag='bazaar:org.example.stock.bazaar'
+        x=self.start('--review-budget',self.save('budgets',{'bazaar':spec}),'--review-exclude',flag)
+        self.assertEqual(x['routes']['exclude'],[flag])
+        out=self.run_study()
+        final=self.cli('sani-deliver','--workspace',self.home,'--expect-receipt',out['receipt_sha256'],
+                       '--analysis',self.save('judgment',proposal(Path(out['report_dir']))))
+        path=Path(final['report_dir'])/'planning-review.json'
+        preview=self.cli('sani-run',self.plan,'--workspace',self.home,'--approve-plan',self.pin,
+                       '--public-access-confirmed','--review-model',path,'--expect-model',read(path)['model_sha256'],
+                       '--store','bazaar','--review-preview')
+        self.assertEqual((len(preview['excluded']),preview['targets'],preview['network_calls']),(1,[],0))
+        self.assertFalse(preview['terminal'])
+        cfg=read(self.plan)
+        cfg['delivery']['routes']['exclude']=[]
+        self.plan=self.save('tampered',cfg)
+        self.run_study(ok=False)
+
     def test_single_store_bounded_derivation_no_forged_user_choice(self):
         reserve=dict(requests=4,seconds=200,records=200,bytes=4000000,wall_seconds=500)
         spec=self.save('caps',{'bazaar':reserve})
