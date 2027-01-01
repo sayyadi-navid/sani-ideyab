@@ -1,0 +1,137 @@
+name: Sani 1.11.9 public asset verification
+on:
+  push:
+    branches: ['test/public-assets-1.11.9']
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.repository == 'sayyadi-navid/sani-ideyab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ff67aacf5c4c6b4e7444998def0a9a9d4ee6e7ee
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare only the verified public tree
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "ff67aacf5c4c6b4e7444998def0a9a9d4ee6e7ee"
+          mkdir candidate
+          git archive HEAD | tar -x -C candidate
+          (cd candidate/skill/ideayab && sha256sum --quiet -c SHA256SUMS)
+          cp -R candidate build-copy
+          python -m pip install 'setuptools==80.9.0' 'wheel==0.45.1'
+          SOURCE_DATE_EPOCH=1798761600 python -m pip wheel --no-deps --no-build-isolation --wheel-dir final.dist ./build-copy
+      - name: Inspect wheel content, build seven assets and verify every archive member
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib,zipfile,sys,json,io,csv,base64,os,re,stat
+          src=Path.cwd()
+          stage=src.parent/'ship'
+          stage.mkdir(exist_ok=False)
+          name='sani-ideyab-v1.11.9'
+          wheel=next(Path('../final.dist').glob('*.whl'))
+          def digest(b):return hashlib.sha256(b).hexdigest()
+          def add(n,b):
+           assert Path(n).name==n
+           with (stage/n).open('xb') as f:f.write(b)
+          def manifest(contents):
+           return ''.join(f'{digest(b)}  {n}\n' for n,b in sorted(contents.items())).encode()
+          def archive(n,data):
+           buf=io.BytesIO()
+           with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_DEFLATED) as z:
+            for k,b in sorted(data.items()):
+             info=zipfile.ZipInfo(k,date_time=(2027,1,1,0,0,0)); info.external_attr=0o100644<<16
+             z.writestr(info,b,compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)
+           out=buf.getvalue()
+           with zipfile.ZipFile(io.BytesIO(out)) as z:
+            assert z.testzip() is None and set(data)==set(z.namelist()) and len(data)==len(z.namelist())
+            assert all(z.read(p)==b for p,b in data.items())
+            assert all(not p.startswith('/') and '..' not in Path(p).parts for p in data)
+           print(n,len(data),len(out),digest(out)[:12])
+           add(n,out)
+          files={p.as_posix():p.read_bytes() for p in Path('.').rglob('*') if p.is_file()}
+          assert len(files)==221 and all(not re.search(r'\.(pyc|har|db|csv|jsonl|key|log|pdf|zip|whl)$|__pycache__|\.egg-info|\.env$|/node_modules/',p) for p in files)
+          assert not any(re.search(rb'/(?:workspace|home|tmp)/|[A-Z]:[\\/](?:Users|Projects)[\\/]|(?:github_pat|libfile)_[a-zA-Z0-9]{24,}|gh[pours]_[A-Za-z0-9]{30}|BEGIN [A-Z ]*PRIVATE KEY|sk-[a-zA-Z0-9]{42}',b) for b in files.values())
+          assert wheel.name=='ideayab_engine-1.11.9-py3-none-any.whl'
+          with zipfile.ZipFile(wheel) as z:
+           assert z.testzip() is None
+           rows=list(csv.reader(z.read(next(n for n in z.namelist() if n.endswith('/RECORD'))).decode().splitlines()))
+           assert len(rows)==len(z.namelist())
+           n=0
+           for path,h,s in rows:
+            b=z.read(path)
+            if h:assert int(s)==len(b) and 'sha256='+base64.urlsafe_b64encode(hashlib.sha256(b).digest()).rstrip(b'=').decode()==h
+            else:assert path.endswith('/RECORD')
+            if '.dist-info/' not in path:
+             assert files['skill/ideayab/scripts/'+path]==b,path
+             n+=1
+           print('wheel payload',n,'RECORD',len(rows))
+          add(wheel.name,wheel.read_bytes())
+          archive(name+'-source.zip',{name+'/'+p:b for p,b in files.items()})
+          archive(name+'-skill.zip',{p[6:]:b for p,b in files.items() if p.startswith('skill/')})
+          archive(name+'-workflow-plugin.zip',{p[7:]:b for p,b in files.items() if p.startswith('plugin/')})
+          add(name+'-notes.md',files['docs/release-notes.md'])
+          add(name+'-files.sha256',manifest(files))
+          add(name+'-SHA256SUMS.txt',manifest({p.name:p.read_bytes() for p in stage.iterdir()}))
+          out={p.name:digest(p.read_bytes()) for p in sorted(stage.iterdir())}
+          assert len(out)==7 and all(re.fullmatch('[a-zA-Z0-9_.-]+',p) for p in out)
+          print('total',sum(p.stat().st_size for p in stage.iterdir()))
+          print(json.dumps(out))
+          PY
+          sha256sum --quiet -c ../ship/sani-ideyab-v1.11.9-files.sha256
+          (cd ../ship && sha256sum -c sani-ideyab-v1.11.9-SHA256SUMS.txt)
+      - name: Install and check the exact distribution
+        run: |
+          set -euo pipefail
+          python -m venv clean
+          . clean/bin/activate
+          python -m pip install --no-index --no-deps ./ship/*.whl
+          python -m pip install --only-binary=:all: --no-deps --require-hashes -r candidate/tests/report-lock.txt
+          python -m zipfile -e ship/sani-ideyab-v1.11.9-skill.zip extracted
+          cd extracted
+          ideayab --build-info
+          wheel=../ship/ideayab_engine-1.11.9-py3-none-any.whl
+          digest=$(sha256sum "$wheel" | cut -d' ' -f1)
+          root=$(python -I -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+          python -I -S ideayab/verify_install.py "$wheel" "$digest" "$root" wheel
+          python -I -S ideayab/verify_install.py "$wheel" "$digest" "$PWD/ideayab/scripts" skill
+          python -I -S ideayab/check_native.py --workspace "$PWD/check"
+          SANI_TEST_HTML="$PWD/synthetic.html" python -B ../candidate/tests/delivery.py Delivery.test_one_edition_four_chapters_both_entry_points
+      - name: Review synthetic sample page layout
+        working-directory: extracted
+        run: |
+          ../clean/bin/python - <<'PY'
+          import base64,pymupdf as p
+          with p.open('study.pdf') as doc:
+              for start in range(0,len(doc),8):
+                  with p.open() as proof:
+                      sheet=proof.new_page(width=960,height=680)
+                      for i in range(start,min(start+8,len(doc))):
+                          x=(i%4)*240
+                          y=((i-start)//4)*340
+                          sheet.show_pdf_page(p.Rect(x,y,x+240,y+340),doc,i)
+                      jpg=sheet.get_pixmap().tobytes('jpg',jpg_quality=70)
+                      value=base64.b64encode(jpg).decode()
+                      for n in range(0,len(value),6000):print('SAMPLE',start,n,value[n:n+6000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-assets-1.11.9
+          path: ship/*
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-study-1.11.9
+          path: extracted/study.pdf
+          if-no-files-found: error
+          retention-days: 7
