@@ -1,0 +1,94 @@
+name: Publish the verified Sani 1.11.9 release
+on:
+  push:
+    branches: ['release/stable-1.11.9']
+permissions: {}
+jobs:
+  release:
+    if: github.repository == 'sayyadi-navid/sani-ideyab' && github.event.created && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify immutable artifacts, publish only v1.11.9 and check public downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,subprocess,zipfile,pathlib,time,urllib.request
+          from pathlib import Path
+          repo='sayyadi-navid/sani-ideyab'
+          base='repos/'+repo+'/'
+          tag='v1.11.9'
+          commit='7e71a8c344d6e2fc78e824cc07fd4b5cad5a6bb9'
+          names={"ideayab_engine-1.11.9-py3-none-any.whl":"1e0062fd74be40296c302a1312079676d9150808121604f1bdb0d6c4dc9fcd46","sani-ideyab-v1.11.9-SHA256SUMS.txt":"fe6327cdb4d41b69df2eefa4753fa80d74a690ebc09cfb7f866495f3e6cacc83","sani-ideyab-v1.11.9-files.sha256":"730a1ed7dd87069a0b18c270302927083c8675692648bb476e4252d2abecd01a","sani-ideyab-v1.11.9-notes.md":"158aee857a2e7f0d8a1a95ab6bba6bcaae9eeeb6ac6ae3d81b6a1e27844a7d8b","sani-ideyab-v1.11.9-skill.zip":"a305cbb7c6f8484a218708bbc56ab4fb2cb37d88bc18da171c42bb4f7e131001","sani-ideyab-v1.11.9-source.zip":"5badcd626c46d323895958b13163bb08957996d0eff7b1f1b5e577e4bef6ef83","sani-ideyab-v1.11.9-workflow-plugin.zip":"5c965d967dd868bf33d4f4fc718e7b9cc23212fe43889144f06b0ae049ddd995"}
+          def gh(*args):
+              return subprocess.check_output(['gh',*args])
+          def get(s,*args):
+              return json.loads(gh('api',base+s,*args))
+          def check(condition,message):
+              if not condition:raise RuntimeError(message)
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+          def heads():
+              check(get('git/ref/heads/main')['object']['sha']==commit,'unexpected target')
+              check(get('git/ref/tags/v1.11.8')['object']['sha']=='4bae156e316918b67ba57fa41168cff38a74a5b0','previous tag changed')
+              check(get('releases/latest')['tag_name']=='v1.11.8','latest changed')
+              check(not get('git/matching-refs/tags/'+tag),'tag or conflicting prefix exists')
+              prior=json.loads(gh('api','--paginate','--slurp',base+'releases?per_page=100'))
+              check(not any(tag==r['tag_name'] or tag in (r.get('name') or '') for page in prior for r in page),'release exists')
+          def compare(r):
+              seen={x['name']:x['digest'] for x in r['assets']}
+              check(len(r['assets'])==7 and seen=={n:'sha256:'+h for n,h in names.items()},'attachment drift')
+              check(r['tag_name']==tag and not r['prerelease'] and r['target_commitish']==commit,'wrong target')
+              check(r['body'].replace(chr(13),'').strip()==notes.read_text(encoding='utf-8').strip(),'notes changed')
+          heads()
+          tests=get('actions/runs/53153370576')
+          check(tests['conclusion']=='success' and tests['head_sha']==commit and tests['head_branch']=='test/native-windows-1.11.9','CI incomplete')
+          jobs=get('actions/runs/53153370576/jobs')['jobs']
+          check(len(jobs)==10 and all(j['conclusion']=='success' for j in jobs),'incomplete test matrix')
+          meta=get('actions/artifacts/18407138776')
+          check(meta['name']=='public-assets-1.11.9' and meta['workflow_run']['head_sha']=='818b7ef801696013ed03f0ffa465629a4377ef38','artifact identity')
+          data=gh('api',base+'actions/artifacts/18407138776/zip')
+          check('sha256:'+sha(data)=='sha256:4176a6387fa2fe1e36de5df5272cb6e59c41045a2ecf80645156d22e5e32ab70','archive checksum')
+          import io
+          with zipfile.ZipFile(io.BytesIO(data)) as z:
+              check(len(z.namelist())==7 and set(z.namelist())==set(names),'unexpected asset')
+              for name,expected in names.items():
+                  value=z.read(name)
+                  check(sha(value)==expected,name)
+                  with Path(name).open('xb') as f:f.write(value)
+          notes=Path('sani-ideyab-v1.11.9-notes.md')
+          check(sha(notes.read_bytes())=='158aee857a2e7f0d8a1a95ab6bba6bcaae9eeeb6ac6ae3d81b6a1e27844a7d8b','notes mismatch')
+          print('Verified all seven files before release',flush=True)
+          heads()
+          gh('release','create',tag,'--repo',repo,'--target',commit,'--title','Sani 1.11.9 | گزارش جامع محصول','--notes-file',str(notes),'--draft',*sorted(names))
+          drafts=[r for r in get('releases?per_page=100') if r['tag_name']==tag and r['draft'] and r['target_commitish']==commit]
+          check(len(drafts)==1,'unique draft required')
+          rid='releases/'+str(drafts[0]['id'])
+          draft=get(rid)
+          compare(draft)
+          check(get('git/ref/heads/main')['object']['sha']==commit and get('releases/latest')['tag_name']=='v1.11.8','head or latest changed before publication')
+          print('Verified draft',draft['id'],flush=True)
+          published=get(rid,'--method','PATCH','-F','draft=false','-F','prerelease=false','-f','make_latest=true')
+          check(not published['draft'] and not published['prerelease'],'unexpected release state')
+          compare(published)
+          print('PUBLISHED',published['html_url'],published['id'],flush=True)
+          for delay in (2,6,12,25,40):
+              time.sleep(delay)
+              live=get('releases/latest')
+              if live.get('id')==published['id']:break
+          check(live.get('id')==published['id'],'verify latest')
+          check(get('git/ref/tags/'+tag)['object']['sha']==commit,'tag mismatch')
+          verify=get('releases/tags/'+tag)
+          compare(verify)
+          check(not verify['draft'] and verify['id']==live['id'],'public visibility')
+          print('VERIFIED',tag,commit,'latest',len(verify['assets']),'assets',flush=True)
+          for item in verify['assets']:
+              with urllib.request.urlopen(item['browser_download_url'],timeout=45) as f:
+                  check(f.status==200 and sha(f.read(15000000))==names[item['name']],'download checksum mismatch')
+              print('PUBLIC FILE',item['name'],item['digest'],flush=True)
+          PY
