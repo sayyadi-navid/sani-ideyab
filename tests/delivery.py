@@ -722,6 +722,11 @@ class Delivery(unittest.TestCase):
         book,index,_=decision_book.compile_book(receipt,projected,read(folder/'ledger.json'),files)
         self.assertEqual(len(index['chapters']),4)
         self.assertEqual(len(index['decisions'][0]['trace']['cases']),3)
+        for n,page in enumerate(book,1):
+            self.assertLessEqual(sum(h+10 for _,h,_ in page['blocks']),561)
+            for kind,_,args in page['blocks']:
+                if kind=='story' and args[4]:
+                    self.assertEqual(index['pages'][args[4]],n)
         html=report_pages.html(book,files)
         for case in spec['cases']:self.assertIn(case['then'],html)
         self.assertRaises(ValueError,study_plan.project,receipt,dict(a,summary='تغییر'),model)

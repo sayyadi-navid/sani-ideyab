@@ -52,21 +52,31 @@ def discovery(b,data,selected,full):
         b.card(SOURCE.get(store,'فروشگاه')+'  •  برنامه‌های مرتبط',fa(n)+' مدخل تازه از پیوندهای مرتبط به فهرست اضافه شد.')
     b.section('کیفیت نمونه','نظرهای قابل استناد چه ویژگی‌هایی دارند؟',
               'توزیع ستاره‌ها فقط به همین متن‌ها مربوط است. امتیازهای بدون متن در این توزیع وارد نمی‌شوند.','think')
-    for group,rows in (('متن کامل',full),('متن منتخب',list(selected.values()))):
+    groups=[('متن کامل',full),('متن منتخب',list(selected.values()))]
+    if len(full)==len(selected) and full and {r.get('evidence_id') for r in full}==selected.keys():
+        groups=[('متن‌های کامل و منتخب',full)]
+    for group,rows in groups:
+        if not rows:
+            b.card(group,'متنی برای محاسبهٔ توزیع ستاره‌ها در دست نیست.')
+            continue
         stars=Counter(str(v.get('stars')) for v in rows)
         parts=[fa(k)+' ستاره، '+fa(stars[str(k)])+' متن' for k in range(1,6)]
         other=len(rows)-sum(stars[str(k)] for k in range(1,6))
         if other:parts.append('امتیاز نامعلوم، '+fa(other)+' متن')
         distinct=len({v['text'] for v in rows})
         b.card(f'{group}  •  {fa(len(rows))} مورد','  |  '.join(parts))
-        b.card('یکتایی، زمان و نسخه',f'{fa(distinct)} متن با عبارت متمایز ثبت شده است. '
-               f'برای {fa(sum(bool(r.get("published_at")) for r in rows))} متن تاریخ قابل پردازش و '
-               f'برای {fa(sum(bool(r.get("version")) for r in rows))} متن نسخهٔ مربوط به نظر داریم. '
-               'نسخهٔ فعلی برنامه را نمی‌توان به تجربهٔ بدون تاریخ یا نسخه نسبت داد.')
+        dated=sum(bool(r.get('published_at')) for r in rows)
+        versions=sum(bool(r.get('version')) for r in rows)
+        meta=[f'{fa(distinct)} متن متمایز ثبت شد.',
+              f'تاریخ {fa(dated)} متن قابل پردازش است.' if dated else 'تاریخ قابل پردازش در دست نیست.',
+              f'نسخهٔ برنامه برای {fa(versions)} متن مشخص است.' if versions else 'نسخهٔ مورد استفادهٔ نویسندگان مشخص نیست.']
+        if versions<len(rows):meta.append('تجربهٔ بدون نسخه را به وضعیت فعلی برنامه نسبت نمی‌دهیم.')
+        b.card('یکتایی، زمان و نسخه',' '.join(meta))
     observed=list(data['observations'].values())
-    b.card('نشانه‌های تجاری',f'در {fa(len(observed))} صفحه با نشانی و رسید منطبق، '
-           f'{fa(sum(bool(x.get("iap")) for x in observed))} برچسب صریح پرداخت درون‌برنامه‌ای ثبت شد. '
-           'قیمت دریافت برنامه، هزینهٔ استفاده و درآمد ناشر سه شاخص متفاوت‌اند.','warm')
+    iap=sum(bool(x.get('iap')) for x in observed)
+    signal=(f'در {fa(iap)} صفحه از {fa(len(observed))} صفحهٔ قابل بررسی، برچسب پرداخت درون‌برنامه‌ای دیده شد.'
+            if iap else 'در این نمونه برچسب پرداخت درون‌برنامه‌ای احراز نشد. شیوهٔ درآمدزایی همچنان نامعلوم است.')
+    b.card('نشانه‌های تجاری',signal+' قیمت دریافت برنامه، هزینهٔ استفاده و درآمد ناشر سه شاخص متفاوت‌اند.','warm')
 
 
 def profile(b,p,s,reach):

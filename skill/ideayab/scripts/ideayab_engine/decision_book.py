@@ -123,6 +123,27 @@ class Book:
             self.put('table',28+len(subset)*54,(head,subset,widths,54,9.0,range(len(head))))
 
     def finish(self):
+        # Balance short continuations without changing the order, page count
+        # or chapter starts. Keep a following reference strip with its card.
+        def height(blocks):
+            return sum(x[1]+10 for x in blocks)
+        for i in range(len(self.pages)-1,0,-1):
+            page=self.pages[i]
+            if ' · ادامه' not in page['part'] or page.get('chapter'):continue
+            prior=self.pages[i-1]['blocks']
+            current=page['blocks']
+            if height(current)>225 or i==1:continue
+            for j in range(len(prior)-1,0,-1):
+                if prior[j][0]!='story':continue
+                left=height(prior[:j])
+                right=height(prior[j:])+height(current)
+                if right>561 or left<right-75:break
+                current[:0]=prior[j:]
+                del prior[j:]
+                if right>=230:break
+        moved={a[4]:n for n,p in enumerate(self.pages,1) for k,h,a in p['blocks'] if k=='story' and a[4]}
+        require(moved.keys()==self.anchors.keys(),'lost destination during pagination')
+        self.anchors=moved
         require(self.targets<=self.anchors.keys() and all(x['blocks'] for x in self.pages),
                 'report has an orphaned reference or an empty page')
         return self.pages
@@ -244,8 +265,12 @@ def compile_book(receipt,model,ledger,files):
                 route_unknown_limit='نتیجهٔ اقدام قطعی نیست. مسیر متوقف است.').get(receipt.get('stop_reason'),
                 'این گزارش وضعیت آخرین مرحلهٔ ثبت‌شده را نشان می‌دهد.')
     b.card('دلیل توقف مرحله',reason+' سهم استفاده‌نشده را نمی‌توان خودکار به مرحله یا فروشگاه دیگری منتقل کرد.')
-    b.card('مدخل‌های بررسی‌نشده',f'از {fa(len(records))} مدخل فروشگاهی، برای {fa(len(valid))} صفحه شرح معتبر داریم. '
-           f'{fa(len(records)-len(valid))} مدخل دیگر برای داوری دربارهٔ تناسب محصول کافی نیستند.')
+    gap=len(records)-len(valid)
+    b.card('پوشش صفحه‌های محصول',(
+        f'برای {fa(len(valid))} مدخل از {fa(len(records))} مدخل فروشگاهی شرح معتبر داریم. '
+        f'دربارهٔ تناسب {fa(gap)} مدخل دیگر نمی‌توان داوری کرد.' if gap else
+        f'برای هر {fa(len(records))} مدخل شناسایی‌شده شرح معتبر در دست است.' if records else
+        'در این مرحله هیچ مدخل فروشگاهی ثبت نشد. این نتیجه برای رد وجود رقبا کافی نیست.'))
     b.card('از مشاهده تا تحلیل',f'{fa(len(full))} متن کامل ثبت شد و {fa(len(selected))} متن به تحلیل راه یافت. '
            'یکسان بودن متن، تکرار ثبت و اختلاف زمینه را باید در دفتر شواهد بررسی کرد. تعداد متن با تعداد کاربران برابر نیست.')
     brief.append(scope_line)
@@ -288,18 +313,22 @@ def compile_book(receipt,model,ledger,files):
             index['roles'][k]=dict(pages=roles[k],packages=pkgs)
             if roles[k]:role_rows.append([ROLES[k],fa(roles[k]),fa(pkgs)])
         if role_rows:b.table(['نقش در انتخاب کاربر','صفحه','برنامهٔ متمایز'],role_rows,[48,24,28])
-        b.card('هم‌پوشانی نقش‌ها',f'نقش {fa(cross)} برنامه میان فروشگاه‌ها متفاوت است. '
-               f'{fa(len(direct & subs))} برنامه در هر دو گروه مستقیم و جایگزین دیده می‌شود. '
-               f'{fa(len(cards)-len(direct | subs))} برنامه خارج از این دو گروه است.')
-        b.card('مرز نتیجه',f'برای {fa(len(records)-len(valid))} مدخل، شرح معتبر در دست نیست. '
-               'سهم رقبا در این نمونه را نمی‌توان به کل بازار تعمیم داد.','warm')
+        overlap=[]
+        if cross:overlap.append(f'نقش {fa(cross)} برنامه میان فروشگاه‌ها متفاوت است.')
+        if direct & subs:overlap.append(f'{fa(len(direct & subs))} برنامه در هر دو گروه مستقیم و جایگزین دیده می‌شود.')
+        outside=len(cards)-len(direct | subs)
+        if outside:overlap.append(f'{fa(outside)} برنامه خارج از این دو گروه است.')
+        if overlap:b.card('هم‌پوشانی نقش‌ها',' '.join(overlap))
+        b.card('دامنهٔ نتیجه',(f'برای {fa(gap)} مدخل، شرح معتبر در دست نیست. ' if gap else '')+
+               'ترکیب رقبا در این نمونه را نمی‌توان به کل بازار تعمیم داد.','warm')
         b.card('مقایسه با روش فعلی',intent.get('market_reading'))
         b.card('فرضیهٔ تمایز',proposal['distinction'],'teal')
+        no_scale=[]
         for store,label in SOURCE.items():
             stat=[x for x in stats['statistics'] if x['store']==store]
             if not stat:continue
             if not any(x['n'] for x in stat):
-                b.card(label+'  •  اندازهٔ رقبا','برای محاسبهٔ چارک‌ها، رقم قابل مقایسه‌ای از این فروشگاه در دست نیست.')
+                no_scale.append(label)
                 continue
             unit='نصب نمایش‌داده‌شده' if store=='bazaar' else 'دانلود نمایش‌داده‌شده'
             b.section('اندازهٔ نسبی',label+'  |  '+unit,'مقایسه فقط میان صفحه‌های همین فروشگاه و با واحد یکسان انجام شده است.','think')
@@ -314,6 +343,8 @@ def compile_book(receipt,model,ledger,files):
             b.card('روش محاسبه','چارک‌ها با درون‌یابی خطی روی کران‌های نمایش‌داده‌شده به دست می‌آیند. '
                    'برای سنجش قدرت نسبی، وزن دامنهٔ دسترسی ۷۰ درصد و تعداد امتیازها ۳۰ درصد است. '
                    'اگر بازه از مرز گروه‌ها بگذرد، نتیجه نامعین می‌ماند. تعداد نصب شاهد تناسب با نیاز یا رشد نیست.','teal')
+        if no_scale:
+            b.card('اندازهٔ رقبا','برای محاسبهٔ چارک‌ها در '+' و '.join(no_scale)+' دادهٔ قابل مقایسه در دست نیست.')
         groups=defaultdict(list)
         for a in pub['aggregates']:
             require(sum(a['counts'].values())==a['total'] and set(a['counts'])<=CELL.keys(),
@@ -357,19 +388,23 @@ def compile_book(receipt,model,ledger,files):
         support={k for d in items for k in d['support']}
         counters={k for d in items for k in d['counter']}
         asks={k for k,x in texts.items() if x['cohort']=='target' and x['requests']}
-        b.card('کدام درخواست‌ها هنوز به تصمیم نرسیده‌اند؟',
-               f'از {fa(len(asks))} متن با درخواست مشخص در گروه هدف، {fa(len(asks-support-counters))} متن به پیشنهادها وصل نشده است. '
-               +proposal['unresolved'],'warm')
-        refs('بدون تصمیم',[k for k in texts if k in asks-support-counters])
+        pending=asks-support-counters
+        if pending:
+            b.card('کدام درخواست‌ها هنوز به تصمیم نرسیده‌اند؟',
+                   f'از {fa(len(asks))} متن با درخواست مشخص در گروه هدف، {fa(len(pending))} متن به پیشنهادها وصل نشده است. '
+                   +proposal['unresolved'],'warm')
+            refs('بدون تصمیم',[k for k in texts if k in pending])
         b.section('طراحی محصول','چه چیزی را ابتدا بسنجیم؟',
                   'اولویت‌ها پیشنهاد تیم محصول‌اند. ارجاع به یک مشکل، تأیید راه‌حل پیشنهادی نیست.','aha')
         views.mark(b,3)
         b.card('برنامهٔ اعتبارسنجی',intent.get('sequence') or proposal['distinction'],'teal')
         b.card('خارج از دامنهٔ نمونهٔ اول',intent.get('out_of_scope'))
         b.card('مقایسه با راه‌حل جایگزین',intent.get('alternatives_test'))
-        b.card('دامنهٔ شواهد',f'برای {fa(len(items))} پیشنهاد، {fa(sum(len(d["support"]) for d in items))} ارجاع پشتیبان '
-               f'به {fa(len(support))} متن متمایز ثبت شد. {fa(len(counters))} متن نیز به‌عنوان شاهد مخالف بررسی شد.')
-        if study.get('order'):
+        if items:
+            evidence_scope=f'{fa(len(items))} پیشنهاد بر پایهٔ {fa(len(support))} متن متمایز از مخاطبان هدف بررسی شد.'
+            if counters:evidence_scope+=f' {fa(len(counters))} متن نیز حاوی شاهد مخالف بود.'
+            b.card('دامنهٔ شواهد',evidence_scope)
+        if len(study.get('order',[]))>1:
             b.card('ترتیب بررسی وابستگی‌ها',' ← '.join(study['order'])+'  •  تقدم فنی با اولویت محصول فرق دارد.')
         for d in items:
             b.card(PHASE[d['priority']]+'  •  '+d['priority'],d['feature'])

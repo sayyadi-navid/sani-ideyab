@@ -134,6 +134,19 @@ def deliver(root, args, load, expected=None):
         import pymupdf
         with pymupdf.open(stream=pdf_bytes,filetype='pdf') as doc:
             count = len(doc)
+        if 'decision-index.json' in manifest['files'] and manifest['outcome']=='advisory_only':
+            index=loads(io.read_bytes(dest/'decision-index.json').decode('utf-8'))
+            from .product_study import CHAPTERS
+            require(index['receipt']==digest and index['model']==manifest['model_sha256']
+                    and count==index['page_count'] and
+                    [x['title'] for x in index['chapters']]==list(CHAPTERS),
+                    'edition does not match its decision graph')
+            with pymupdf.open(stream=pdf_bytes,filetype='pdf') as doc:
+                toc=[(label,page) for level,label,page in doc.get_toc() if level==1]
+                require(toc[:4]==[(x['title'],x['page']) for x in index['chapters']],
+                        'edition has lost chapter navigation')
+                require(all(0<=a.get('page',-1)<count for p in doc for a in p.get_links()
+                            if a['kind']==pymupdf.LINK_GOTO),'invalid PDF destination')
         result = verify_pdf(pdf_bytes,count)
         require(set(style['fonts'])<=set(result['fonts']), 'embedded font drift')
         return dict(delivery=manifest['outcome'],report_dir=str(dest),pdf=str(dest/PDF),

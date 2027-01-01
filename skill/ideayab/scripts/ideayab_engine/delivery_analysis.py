@@ -105,7 +105,7 @@ def build(receipt,proposal):
         roadmap=dict(proposed=link('priority'),sequence=(packet or {}).get('order')),review=dict(mode='all_listings_contextual',
             human_semantic_acceptance=None,risk=proposal['risk'],unresolved=proposal['unresolved']),
         prd=dict(reviewed_sha256=fp(proposal),implementation_authorized=False,committed_mvp=[]),
-        rendered=dict(template='sani-persian/3',editorial=editorial,visibility='private'))
+        rendered=dict(template='sani-persian/2',edition='sani-book/3',editorial=editorial,visibility='private'))
     model=dict(schema_version=VERSION,proposal=proposal,proposal_sha256=fp(proposal),
         outcome='advisory_only',sections=sections,bindings=decision.section_hashes(sections),
         input_binding=product.bind(receipt),implementation_authorized=False,
