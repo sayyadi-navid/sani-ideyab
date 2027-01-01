@@ -587,6 +587,26 @@ class Delivery(unittest.TestCase):
         self.assertRaises(ValueError,flow.activate,state,grant,self.pin)
         self.assertRaises(ValueError,route.issue,self.home,state['plan'],q,'bazaar',ids,'local')
 
+    def test_detailed_plan_audience_and_evidence_polarity(self):
+        from ideayab_engine.evidence_plan import compile_topics
+        plan=dict(interpretation=dict(method='تطبیق',vocabulary={'count':'ثبت'},
+                  routes=dict(count=dict(action='design',reason='قابلیت پیشنهادی'))),
+                  families=[dict(id='N',codes=['count'],axes=['stock'],meaning='تطبیق موجودی',
+                            limit='فرضیه',**{'for':['!'],'against':['-']})],
+                  features=[dict(id='D',topics=['N'],decision_class='value')])
+        review=dict(code='A',signals=['!count'],requests=['count'],package='example.one',role='direct',
+                    cohort='target',listing_id='one',context_reason='فروشنده')
+        sample={'x':review,'y':dict(review,cohort='unspecified',code='B'),
+                'z':dict(review,signals=['-count'],requests=[],code='C')}
+        pages=dict(axes={'stock':'انبار'},cells=[])
+        index={k:dict(text=k) for k in sample}
+        topics,paths=compile_topics(plan,deepcopy(sample),index,pages)
+        self.assertEqual((topics[0]['support'],topics[0]['counter'],topics[0]['unspecified']),(['x'],['z'],1))
+        self.assertEqual(plan['features'][0]['priority'],'P1')
+        self.assertEqual(next(x for x in paths if x['code']=='B')['features'],[])
+        sample['x']['cohort']='unspecified'
+        self.assertRaises(ValueError,compile_topics,plan,sample,index,pages)
+
     def test_one_edition_four_chapters_both_entry_points(self):
         from ideayab_engine.product_study import CHAPTERS
         data=fixtures(synthetic())
@@ -613,14 +633,17 @@ class Delivery(unittest.TestCase):
             self.assertEqual(toc[:4],[(v['title'],v['page']) for v in book['chapters']])
             self.assertEqual(book['page_count'],len(doc))
             visible=[' '.join(p.get_text().split()) for p in doc]
-            combined=' '.join(visible)
+            # MuPDF extracts the ezafe as U+06C0 and the shaping joiner as a space.
+            def searchable(s):
+                return ' '.join(s.replace('ۀ','هٔ').replace('\u200c',' ').split())
+            combined=searchable(' '.join(visible))
             for title in CHAPTERS:
                 self.assertIn(title,html)
-                self.assertIn(title,combined)
+                self.assertIn(searchable(title),combined)
             for s in ('ثبت یک‌بارهٔ شمارش','نگهداری می‌شود','معیار پذیرش مهندسی','آزمون فنی',
                       'مسیر اصلی','حالت مرزی','دوام ثبت','صفر ثبت تکراری','پیش از ترک قفسه','هزینهٔ آموزش'):
                 self.assertIn(s,html)
-                self.assertIn(s,combined)
+                self.assertIn(searchable(s),combined)
             def links(page):
                 return {v['page']+1 for v in doc[page-1].get_links() if v['kind']==pymupdf.LINK_GOTO}
             def destination(key):return book['pages'][key]

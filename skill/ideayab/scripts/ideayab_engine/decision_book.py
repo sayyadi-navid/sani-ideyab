@@ -225,12 +225,14 @@ def compile_book(receipt,model,ledger,files):
                       intent.get('stop') or proposal['risk']])
         views.executive(b,proposal,study,items,decisions)
     b.section('روش و پوشش','چه مقدار از برنامهٔ پژوهش اجرا شد؟',
-              'سقف طرح و سهم فعال هر مرحله جداگانه محاسبه می‌شوند.','research')
+              'بودجهٔ کل و سهمی که در هر مرحله فعال شده، جداگانه گزارش می‌شوند.','research')
     if model:views.mark(b,2)
     scope_line=f'{fa(used)} اقدام فروشگاهی از {fa(receipt["budget"]["requests"])} اقدام فعال‌شده انجام شد. '
     scope_line+=f'زمان ثبت‌شدهٔ موتور {fa(round(receipt["elapsed_seconds"],1))} ثانیه از {fa(receipt["budget"]["seconds"])} ثانیه است.'
-    if ceiling is not None:
+    if ceiling is not None and reserved:
         scope_line+=f' با {fa(reserved)} جایگاه رزروشدهٔ کنترل مستقل، {fa(used+reserved)} از {fa(ceiling)} اقدام به حساب طرح منظور شد.'
+    elif ceiling is not None and ceiling!=receipt['budget']['requests']:
+        scope_line+=' سقف کل طرح '+fa(ceiling)+' اقدام است.'
     b.card('مصرف بودجه',scope_line,'teal')
     reason=dict(approved_tranche_finished='سهم مرحلهٔ مصوب به پایان رسید.',
                 host_tranche_finished='اجرای مرحلهٔ مرورگر متوقف شد.',
@@ -296,6 +298,9 @@ def compile_book(receipt,model,ledger,files):
         for store,label in SOURCE.items():
             stat=[x for x in stats['statistics'] if x['store']==store]
             if not stat:continue
+            if not any(x['n'] for x in stat):
+                b.card(label+'  •  اندازهٔ رقبا','برای محاسبهٔ چارک‌ها، رقم قابل مقایسه‌ای از این فروشگاه در دست نیست.')
+                continue
             unit='نصب نمایش‌داده‌شده' if store=='bazaar' else 'دانلود نمایش‌داده‌شده'
             b.section('اندازهٔ نسبی',label+'  |  '+unit,'مقایسه فقط میان صفحه‌های همین فروشگاه و با واحد یکسان انجام شده است.','think')
             for x in stat:
@@ -409,6 +414,9 @@ def compile_book(receipt,model,ledger,files):
         b.section('اقتصاد و ریسک','پیش از سرمایه‌گذاری چه باید بدانیم؟',
                   'فرض‌های مالی و روش آزمون، پیشنهاد تحلیلی هستند. نظرهای فروشگاه جایگزین رفتار پرداخت نیستند.','concern')
         b.card('فرض درآمد و هزینه',proposal['economy'])
+        if 'scenarios' in sections['economics']:
+            from .study_plan import supplements
+            supplements(b,sections,decisions)
         b.card('آزمون تمایل به پرداخت',intent.get('price_test'))
         b.card('بزرگ‌ترین ریسک',proposal['risk'],'warm')
         b.card('پرسش‌های باز',proposal['unresolved'])

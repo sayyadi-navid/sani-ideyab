@@ -46,11 +46,12 @@ def discovery(b,data,selected,full):
         msg=('کارت بازگشتی '+count('returned')+'، مدخل تازه '+count('new')+'، مدخل متمایز '+count('distinct')+
              '، هم‌پوشانی '+count('overlap')+'، شرح معتبر '+count('verified')+'، مستقیم یا جایگزین '+count('competitive')+'.')
         if q['status']!='ok':msg+=' دریافت موفق این صفحه احراز نشد.'
-        b.card(SOURCE.get(q['source'],'فروشگاه')+'  •  '+str(q['text'])+'  •  صفحهٔ '+count('page'),msg)
+        b.card(SOURCE.get(q['source'],'فروشگاه')+'  •  '+str(q['text'])+'  •  صفحهٔ '+
+               (fa(q['page']+1) if type(q['page']) is int else 'نامعلوم'),msg)
     for store,n in data['related'].items():
         b.card(SOURCE.get(store,'فروشگاه')+'  •  برنامه‌های مرتبط',fa(n)+' مدخل تازه از پیوندهای مرتبط به فهرست اضافه شد.')
     b.section('کیفیت نمونه','نظرهای قابل استناد چه ویژگی‌هایی دارند؟',
-              'توزیع ستاره‌ها فقط به همین متن‌ها مربوط است. تعداد امتیازهای فروشگاه مخرج این جدول نیست.','think')
+              'توزیع ستاره‌ها فقط به همین متن‌ها مربوط است. امتیازهای بدون متن در این توزیع وارد نمی‌شوند.','think')
     for group,rows in (('متن کامل',full),('متن منتخب',list(selected.values()))):
         stars=Counter(str(v.get('stars')) for v in rows)
         parts=[fa(k)+' ستاره، '+fa(stars[str(k)])+' متن' for k in range(1,6)]
@@ -105,6 +106,7 @@ def requirement(b,spec,ids,trace,m,axes):
     for k,label in [('rule','قاعدهٔ محصول'),('empty','در نبود داده'),('error','هنگام خطا'),
                     ('recovery','بازگشت به کار'),('accessibility','دسترس‌پذیری')]:
         b.card(label,spec[k])
+    if spec.get('loading'):b.card('در انتظار پاسخ',spec['loading'])
     kinds=dict(success='مسیر اصلی',failure='خطا',boundary='حالت مرزی',check='رفتار مورد انتظار')
     for i,c in enumerate(spec['cases'],1):
         b.card(kinds[c['kind']]+'  •  معیار '+fa(i),

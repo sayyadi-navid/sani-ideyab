@@ -452,11 +452,16 @@ def run(args, load):
             previous=dict(binding=bind(past),listings=reach.measure(reference_index(past,pastrows)[0])['listings'])
         d=_build(r,plan,gate,previous)
         files=assets(args.font_regular,args.font_bold,args.mascot)
-        book=layout(d)
-        rendered=html(book,files)
         if 'interpretation' in plan:
-            from .integrated_pages import appendix
-            rendered=rendered.removesuffix('</body></html>')+appendix(d['sections'])+'</body></html>'
+            from .study_plan import project
+            from .delivery_report import evidence_ledger
+            from .decision_book import compile_book
+            ledger=evidence_ledger(r,getattr(args,'diagnostics',None))
+            reading=project(r,plan,d)
+            book,book_index,brief=compile_book(r,reading,ledger,files)
+        else:
+            book=layout(d)
+        rendered=html(book,files)
         summary=d['sections']['opportunity']['brief']
         message='\n\n'.join((summary['title'],summary['idea'],summary['summary'],
                               summary['edge'],summary['doubt'],summary['pressure'],
@@ -468,6 +473,8 @@ def run(args, load):
         if 'interpretation' in plan:
             from .evidence_tables import export
             payload.update(export(d))
+            payload.update({'decision-index.json':encoded(book_index),'ledger.json':encoded(ledger),
+                            'brief.fa.txt':brief.encode('utf-8'),'executive.fa.txt':brief.encode('utf-8')})
         model_hash=d['model_sha256']
         outcome=d['outcome']
     compiled=time.perf_counter()

@@ -92,7 +92,7 @@ def deliver(root, args, load, expected=None):
             if editorial is not None:
                 from types import SimpleNamespace
                 opts = SimpleNamespace(output_dir=dest,receipt='receipt',expect_receipt=digest,
-                        intake=None,prepare=False,plan='plan',pdf=True,mascot=None,
+                        intake=None,prepare=False,diagnostics=diagnostics,plan='plan',pdf=True,mascot=None,
                         font_regular=args.font_regular,font_bold=args.font_bold)
                 product.run(opts,lambda k: {'receipt':receipt,'plan':editorial}[k])
             else:
