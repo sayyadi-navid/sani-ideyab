@@ -471,6 +471,59 @@ font-size:10.5pt;line-height:1.64;overflow-wrap:anywhere;break-inside:avoid}
     return ''.join(parts)
 
 
+def _share_embedded_fonts(doc):
+    """Reuse exact Type0 font graphs in our own HTML box forms only.
+
+    Each box imports its own resource dictionary. Comparing all document
+    streams to all others is prohibitive on long evidence appendices.
+    A matching name, encoding or font file alone is insufficient: widths,
+    glyph maps, descriptors and every linked stream must also agree.
+    """
+    import hashlib
+    import re
+    refs = re.compile(r'(?<![\w./])([1-9][0-9]*) 0 R\b')
+    signatures = {}
+    canonical = {}
+    def signature(xref, depth=0):
+        if depth > 6:
+            raise ValueError('unexpected font graph')
+        if xref in signatures:
+            return signatures[xref]
+        body = doc.xref_object(xref, compressed=True)
+        links = []
+        def child(match):
+            links.append(signature(int(match[1]), depth+1))
+            return '\x00'
+        body = refs.sub(child, body)
+        # Never rewrite a PDF stream or text. Only compare generated objects.
+        blob = doc.xref_stream_raw(xref) if doc.xref_is_stream(xref) else None
+        key = (body, tuple(links), None if blob is None else hashlib.sha256(blob).digest())
+        signatures[xref] = key
+        return key
+    changed = 0
+    for page in doc:
+        for fid, ext, kind, name, alias, encoding, form in page.get_fonts(full=True):
+            if not form or kind != 'Type0' or not re.fullmatch(r'F[0-9]+',alias):
+                continue
+            rtype, val = doc.xref_get_key(form, 'Resources')
+            if rtype != 'xref':
+                continue
+            resource = int(val.split()[0])
+            path = 'Font/'+alias
+            if (doc.xref_get_key(resource,'Font')[0] != 'dict' or
+                    doc.xref_get_key(resource,path) != ('xref',str(fid)+' 0 R')):
+                continue
+            try:
+                key = signature(fid)
+            except ValueError:
+                continue
+            prior = canonical.setdefault(key,fid)
+            if prior != fid:
+                doc.xref_set_key(resource,path,str(prior)+' 0 R')
+                changed += 1
+    return changed
+
+
 def searchable(data,files,pdf):
     """Give Vazirmatn's contextual glyphs their logical Persian Unicode values.
 
@@ -511,7 +564,7 @@ def searchable(data,files,pdf):
                 require(b'endcodespacerange' in raw and b'endcmap' in raw,'invalid PDF character map')
                 doc.update_stream(key,raw.split(b'endcodespacerange')[0]+b'endcodespacerange\n'+
                                   body.encode('ascii')+b'\nendcmap'+raw.split(b'endcmap')[-1])
-        return doc.tobytes(garbage=3,deflate=True)
+        return doc.tobytes(garbage=2,deflate=True)
 
 
 def print_document(book,files):
@@ -688,7 +741,8 @@ def print_document(book,files):
         if pg['part'].startswith('پیوست') and depth==2:depth=1
         toc.append([depth,pg['title'],n])
     doc.set_toc(toc)
-    data=doc.tobytes(garbage=4,deflate=True)
+    _share_embedded_fonts(doc)
+    data=doc.tobytes(garbage=2,deflate=True)
     doc.close()
     return searchable(data,files,pdf)
 

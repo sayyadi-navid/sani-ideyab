@@ -128,6 +128,56 @@ def study_case(folder):
     return a
 
 
+class ReportFontSharing(unittest.TestCase):
+    """Long books must keep distinct character maps without all-pairs stream comparison."""
+    def boxes(self):
+        from ideayab_engine import report_pages as pages
+        regular,bold=pages.assets(None,None,None)[:2]
+        arc=pymupdf.Archive()
+        arc.add((regular,'normal.ttf'))
+        arc.add((bold,'bold.ttf'))
+        css=('@font-face{font-family:sani;src:url(normal.ttf)}'
+             '@font-face{font-family:sani;src:url(bold.ttf);font-weight:bold}'
+             'body{font-family:sani}')
+        doc=pymupdf.open()
+        for n in range(4):
+            p=doc.new_page()
+            for j in range(6):
+                y=15+80*j
+                p.insert_htmlbox((12,y,520,y+74),
+                    f'<div dir="rtl">هزینهٔ دیروز {n} <b>مانده ۱۲۳۴۵</b> / {j}</div>',
+                    css=css,archive=arc)
+        doc[0].insert_link(dict(kind=pymupdf.LINK_GOTO,page=3,to=pymupdf.Point(0,40),
+                                **{'from':pymupdf.Rect(12,550,160,580)}))
+        return doc
+
+    def test_same_text_raster_fonts_and_destination_after_compaction(self):
+        from ideayab_engine.report_pages import _share_embedded_fonts
+        def capture(doc):
+            return [(p.get_text(),hashlib.sha256(p.get_pixmap().samples).digest()) for p in doc]
+        with self.boxes() as d:
+            expected=capture(d)
+            self.assertGreater(_share_embedded_fonts(d),0)
+            self.assertEqual(_share_embedded_fonts(d),0)
+            data=d.tobytes(garbage=2,deflate=True)
+        with pymupdf.open(stream=data,filetype='pdf') as d:
+            self.assertEqual(capture(d),expected)
+            self.assertEqual(d[0].get_links()[0]['page'],3)
+            ids={x[0] for p in d for x in p.get_fonts() if 'Vazirmatn' in x[3]}
+            self.assertEqual(len(ids),2)
+
+    def test_distinct_unicode_map_is_never_folded(self):
+        from ideayab_engine.report_pages import _share_embedded_fonts
+        with self.boxes() as d:
+            fid=next(f[0] for f in d[1].get_fonts() if f[3]=='Vazirmatn Regular')
+            x=int(d.xref_get_key(fid,'ToUnicode')[1].split()[0])
+            d.update_stream(x,d.xref_stream(x)+b'\n% distinct generated mapping\n')
+            _share_embedded_fonts(d)
+            with pymupdf.open(stream=d.tobytes(garbage=2),filetype='pdf') as saved:
+                ids={f[0] for p in saved for f in p.get_fonts() if f[3]=='Vazirmatn Regular'}
+                self.assertEqual(len(ids),2)
+
+
 class Delivery(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
