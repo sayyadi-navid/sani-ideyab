@@ -122,6 +122,21 @@ class BoundHTTP(unittest.TestCase):
                 self.v.handle(self.r)
                 self.assertEqual(f.call_count,0)
 
+    def test_http_failure_preserves_status_without_request_data(self):
+        conn=Mock()
+        conn.sock.server_hostname='cafebazaar.ir'
+        conn.sock.version.return_value='TLSv1.3'
+        conn.sock.getpeercert.return_value=b'unit-test'
+        conn.getresponse.return_value.status=503
+        conn.getresponse.return_value.getheader.return_value='30'
+        with patch.object(self.v,'connection',return_value=conn):
+            self.v.handle(self.r)
+            self.v.handle(self.r)
+        self.assertEqual(conn.request.call_count,1)
+        self.assertEqual(self.v.seal()['http_failure'],
+                         dict(status=503,step='document',origin='unknown',retry_after='30'))
+        self.assertFalse(self.r.fulfill.called)
+
     def test_restriction_and_ceiling(self):
         conn=Mock()
         conn.sock.server_hostname='cafebazaar.ir'

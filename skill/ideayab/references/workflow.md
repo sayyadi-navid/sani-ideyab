@@ -32,7 +32,7 @@ Use [the integrated delivery workflow](delivery.md) for a full study. The planni
 
 برای پژوهش کامل، از [مسیر یکپارچهٔ تحویل](delivery.md) استفاده کن. دستورهای مرحله‌ای و تأیید مجدد در این بخش برای کار جداگانهٔ خارج از طرح تأییدشده‌اند. قواعد شاهد و ایمنی در هر دو مسیر برقرارند.
 
-ابتدا هویت `12FOCUS` و مسیر خصوصی را با `host-capabilities --workspace CASE` بررسی کن. همان مسیر را به `market-plan` بده. بدون تأیید قابلیت ذخیره روی مسیر واقعی از کاربر مجوز اجرا نگیر.
+ابتدا هویت `13FLOW` و مسیر خصوصی را با `host-capabilities --workspace CASE` بررسی کن. همان مسیر را به `market-plan` بده. بدون تأیید قابلیت ذخیره روی مسیر واقعی از کاربر مجوز اجرا نگیر.
 
 ۱. در `intake` مخاطب، مسئله و دامنه را بررسی کن. در `market-plan` درخواست‌ها، زمان، تلاش مجدد، حجم و ظرفیت رکوردها را نشان بده. پیش از تماس، همان طرح و محدودهٔ مجاز را به تأیید کاربر برسان.
 
@@ -45,3 +45,5 @@ Use [the integrated delivery workflow](delivery.md) for a full study. The planni
 ۵. در توقف، ابتدا وضعیت را با `market-recover` بدون گزینهٔ تعمیر بررسی کن. نتیجهٔ نامعلوم را دوباره نفرست. کمبود مجوز، منع دسترسی، از دست رفتن تب و ناتمام بودن صفحه را ثبت کن. گم‌شدن تب پیش از رزرو بعدی را فقط برای همان فهرست می‌توان با `market-defer-visible` ثبت کرد. هنگام تغییر وضعیت از `market-estimate` و `market-stage-plan` استفاده کن. طرح جدید باید بررسی و دوباره تأیید شود.
 
 ۶. پیش‌نویس باید شامل پوشش واقعی، کار باقی‌مانده، نیاز، شاهد موافق و مخالف، راه‌حل‌های موجود، فرضیه و آزمون بعدی باشد. پروندهٔ خصوصی و محتوای خام را منتشر نکن. در نبود ابزار، وضعیت ناقص را شفاف اعلام کن.
+
+For a new multi-store study follow the [shared budget procedure](delivery.md). Use one proposal through the final review queue and account for every residual page. Preserve exact caps on previously fixed plans.

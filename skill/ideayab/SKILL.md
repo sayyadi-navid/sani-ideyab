@@ -3,7 +3,7 @@ name: ideayab
 description: Use Sani IdeYab to assess an idea, discover opportunities for an audience or review a previous study in Persian or English. Return a scoped plan or an evidence-linked decision draft with gaps and counterevidence.
 ---
 
-# Sani | IdeYab · 1.11.12 · 12FOCUS
+# Sani | IdeYab · 1.11.13 · 13FLOW
 
 ## Show Sani in this conversation
 
@@ -17,7 +17,7 @@ Stable release for Windows and Linux. Verify the exact installation in [INSTALL.
 
 ## Default research and delivery
 
-For an ordinary market assessment, prepare a real multi-family plan with `--study-scope market`. Vary audience language, task, category and substitute queries. Offer discovery and profile capacity for each store, exploration of related products and a conditional review reserve. Inspect the returned study frame. Do not silently substitute a shortlist, old cohort, diagnostic, or a zero-query run. Use `--study-scope targeted` for explicitly named products, `--study-scope diagnostic` for a technical check. Preserve quarantines with `--review-exclude`.
+For an ordinary market assessment, prepare a real multi-family plan with `--study-scope market --shared-budget`. Show the shared action maximum, store ceilings, permitted stages, review transfer rules, expiry and resource fences before approval. Include exact independent reference products only when their identity is known and declared. Keep hard store caps when requested. After role review, use the standard review campaign. When that queue is verified empty or closed successfully, use the [final page pass](references/delivery.md#shared-market-budgets--بودجهٔ-مشترک) on remaining eligible work and re-author against any new evidence. Vary audience language, task, category and substitute queries. Offer discovery and profile capacity for each store, exploration of related products and a conditional review reserve. Inspect the returned study frame. Do not silently substitute a shortlist, old cohort, diagnostic, or a zero-query run. Use `--study-scope targeted` for explicitly named products, `--study-scope diagnostic` for a technical check. Preserve quarantines with `--review-exclude`.
 
 در تحلیل، همهٔ صفحه‌های معتبر و نظرهای منتخب را تعیین تکلیف کن. در گزارش خواندنی، روی تصمیم‌های تعیین‌کننده، شواهد مستقل، تجربهٔ مخالف و آزمون بعدی تمرکز کن. متن‌های تکراری، فهرست کامل نظرها و جزئیات اجرای ابزار را به گزارش اصلی اضافه نکن. دفتر شواهد و نسخهٔ بایگانی خصوصی‌اند.
 
@@ -37,7 +37,7 @@ Read [one approved study](references/delivery.md) before proposing a public Andr
 
 ## Check storage before asking for execution
 
-- For real work choose a separate private, writable folder in the approved area. From this Skill use `python -I -S -B check_native.py --workspace ABSOLUTE_CASE`. Use the host’s native Python. Check `12FOCUS` and `READY`. A CLI installation uses `ideayab --build-info` and `ideayab host-capabilities --workspace ABSOLUTE_CASE`.
+- For real work choose a separate private, writable folder in the approved area. From this Skill use `python -I -S -B check_native.py --workspace ABSOLUTE_CASE`. Use the host’s native Python. Check `13FLOW` and `READY`. A CLI installation uses `ideayab --build-info` and `ideayab host-capabilities --workspace ABSOLUTE_CASE`.
 - Check `storage.workspace=SUPPORTED` before proposing execution. Pass the same path to `sani-plan CONFIG --workspace ABSOLUTE_CASE --output PREPARED` and the eventual research command. A preview without a path cannot attest storage. On failure report the stage and system code, preserve the original case and stop before requesting consent. Never treat a successful local check as network, browser or owner authority.
 - On Windows choose a local fixed NTFS folder. Avoid aliases, junctions and network locations. No WSL, administrator privileges or system policy changes are required.
 

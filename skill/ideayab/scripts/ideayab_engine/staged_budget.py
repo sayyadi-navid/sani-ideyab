@@ -53,7 +53,7 @@ def counts(state, start=0, inflight=True):
             'retry_attempts': sum(r.get('attempt_number', 1) > 1 for r in rows)}
 
 
-def validate_budget(budget):
+def validate_budget(budget, *, shared=False):
     require(isinstance(budget, dict), 'budget object required')
     required = {'requests', 'seconds', 'records', 'stages', 'per_provider'}
     require(required <= budget.keys() <= required | {'wall_seconds', 'model_seconds', 'retry_reserve', 'resources'},
@@ -73,8 +73,12 @@ def validate_budget(budget):
     b['stages'] = {k: b['stages'].get(k, 0) for k in STAGES}
     b['per_provider'] = {k: b['per_provider'].get(k, 0) for k in PROVIDERS}
     require(all(type(n) is int and 0 <= n <= b['requests'] for n in list(b['stages'].values()) + list(b['per_provider'].values())), 'invalid allocation')
-    require(sum(b['stages'].values()) + b['retry_reserve'] <= b['requests'], 'stage allocations exceed batch requests')
-    require(sum(b['per_provider'].values()) <= b['requests'], 'provider allocations exceed batch requests')
+    if shared:
+        require(not b['retry_reserve'] and not b['per_provider']['host'] and
+                all(not v or k in ('discovery','profile','exploration') for k,v in b['stages'].items()),
+                'only native first attempts may share a pool')
+    require(shared or sum(b['stages'].values()) + b['retry_reserve'] <= b['requests'], 'stage allocations exceed batch requests')
+    require(shared or sum(b['per_provider'].values()) <= b['requests'], 'provider allocations exceed batch requests')
     require(sum(b['stages'].values()) > 0 and sum(b['per_provider'].values()) > 0, 'empty batch; use draft instead')
     b['resources']=meter.limits(b)
     return b
@@ -157,7 +161,7 @@ def estimate(state, entries, pending):
         request = {k: len(ts) + conditional[k] for k in ('low', 'base', 'high')}
         engine = {k: round(sum(lat[t['provider']][k] + (2 if t['provider'] != 'host' else 0) for t in ts)
                           + conditional[k] * (lat['host'][k] if name.startswith('host_') or name == 'analysis' else max(lat[p][k] + 2 for p in PROVIDERS[:2])), 3) for k in request}
-        stages[name] = {'certain_ready_tasks': len(ts), 'conditional_tasks': conditional,
+        stages[name] = {'queued_tasks': len(ts), 'conditional_tasks': conditional,
             'remaining_requests': request, 'engine_seconds': engine,
             'condition': 'Only after a usable job/audience-relevant profile; actual jobs and tranche repricing required' if any(conditional.values()) else 'Concrete deduplicated pending tasks',
             'per_provider_ready': dict(Counter(t['provider'] for t in ts))}
@@ -167,7 +171,7 @@ def estimate(state, entries, pending):
          'stages': stages, 'pdp_remaining_lower_bound': len(pending_profiles),
          'verified_relevant_listings': len(direct), 'usable_listings': len(usable),
          'conditional_acceptance_prior': {'value': rate, 'basis': 'observed_valid_relevant_per_attempted_listing_including_exclusions' if attempted else 'initial_planning_prior', 'n': len(attempted)},
-         'pdp_permitted_ready_tasks': sum(t['stage'] in ('profile','exploration','host_profile') for t in pending),
+         'pdp_queued_tasks': sum(t['stage'] in ('profile','exploration','host_profile') for t in pending),
          'pdp_lower_bound_assumption': 'Unresolved eligible count assuming lawful access and eventual review; not all are currently dispatchable and not a promised usable yield',
          'remaining_requests': total, 'remaining_engine_seconds': duration,
          'latency': lat, 'actual': counts(state), 'forecast_only': True,
@@ -367,7 +371,9 @@ def verify_proposal(state, entries, pending, proposed):
 
 
 def add_batch(state, delta, approval):
-    delta = validate_budget(delta)
+    from . import shared_budget as pool
+    first=not state['research110']['batches']
+    delta = validate_budget(delta,shared=bool(pool.policy(state['plan']) and (first or pool.closed(dict(approval=approval)))))
     batch = {'index': len(state['research110']['batches']), 'limits': deepcopy(delta),
              'approval': deepcopy(approval), 'start_receipt': len(state['receipts']),
              'start_seconds': state['elapsed_seconds'], 'start_records': len(state['raw_rows']),
@@ -384,7 +390,7 @@ def add_batch(state, delta, approval):
             host=handoff(batch)
             if host:
                 from .delivery import check_child
-                check_child(state['plan'],state['research110']['batches'],approval)
+                check_child(state['plan'],state['research110']['batches'],approval,state['receipts'])
                 require(approval.get('route_proof') and campaign.instant(host['checked'])<=campaign.utc(),
                         'host evidence required before real dispatch')
             else:
@@ -402,6 +408,7 @@ def add_batch(state, delta, approval):
         for key in ('stages', 'per_provider','resources'):
             for name in state['budget'][key]:
                 state['budget'][key][name] += delta[key][name]
+    pool.reconcile(state,state['budget'])
     state['research18']['retry_reserve_remaining'] = delta['retry_reserve']
 
 

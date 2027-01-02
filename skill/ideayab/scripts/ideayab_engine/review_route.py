@@ -112,6 +112,8 @@ def tasks_for(s, queue, store):
 
 def permitted(s, store):
     """Only independent, explicitly budgeted stores can advance after a closed incident."""
+    from .research_policy import source_wait
+    if source_wait(s,store,s.get('elapsed_seconds',0)):return False
     ok = {'approved_tranche_finished','host_tranche_finished'}
     if s['stop_reason'] not in ok:
         if s['stop_reason'] not in {'interrupted_unknown','source_access_restricted',

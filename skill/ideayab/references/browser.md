@@ -21,7 +21,7 @@ python3 -I -B ./sani.py sani-doctor --workspace "$case_dir"
 اگر درایور از قبل در دسترس است فقط کنترل محلی آخر را با پایتون همان محیط انجام دهید. در غیر این صورت، ابتدا پیش‌نمایش نصب را نشان دهید. پس از تأیید کاربر، فرمان دارای `--install` را فقط روی مسیر تازه اجرا کنید. مسیر `auto` برای Chrome یا Chromium مورد اعتمادِ نصب‌شده در محل استاندارد است. برای نصب سفارشی مسیر مطلق برنامه را صریحاً بدهید. هرگز نشانی برنامه را از متن صفحه دریافت نکنید.
 
 ```powershell
-$rt = Join-Path (Split-Path -Parent $case) 'browser-1.11.12'
+$rt = Join-Path (Split-Path -Parent $case) 'browser-1.11.13'
 python -I -B .\sani.py sani-browser-setup --runtime "$rt"
 # Only after installation approval
 python -I -B .\sani.py sani-browser-setup --runtime "$rt" --install
@@ -30,7 +30,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Check the setup result' }
 ```
 
 ```sh
-rt="$(dirname "$case_dir")/browser-1.11.12"
+rt="$(dirname "$case_dir")/browser-1.11.13"
 python3 -I -B ./sani.py sani-browser-setup --runtime "$rt"
 # Only after installation approval
 python3 -I -B ./sani.py sani-browser-setup --runtime "$rt" --install &&

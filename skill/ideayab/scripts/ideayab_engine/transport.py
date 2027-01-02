@@ -20,7 +20,7 @@ ALLOWED_HOSTS = {
     "cafebazaar.ir", "api.cafebazaar.ir", "myket.ir", "basalam.com", "www.karlancer.com",
     "ponisha.ir", "www.khanoumi.com", "api.digikala.com", "www.digikala.com",
 }
-BLOCKED = {401, 403, 429, 490}
+BLOCKED = {401, 403, 407, 429, 451, 490}
 TRANSIENT = {408, 425, 500, 502, 503, 504}
 REDIRECTS = {301, 302, 307, 308}
 MAX_BYTES = 8_000_000
@@ -43,6 +43,7 @@ class Result:
     wire_sha256: str | None = None
     utf8_bom: bool | None = None
     transport_signal: str | None = None
+    http_diagnostic: dict | None = None
 
 
 def signal(exc):
@@ -114,6 +115,12 @@ def _get(url, content, opener, headers=None, permit_redirect=True, payload=None,
         consume(url,content,payload,timeout)
         permit_redirect=False
     headers = {"Accept":"application/json" if content == "json" else "text/html", **(headers or {})}
+    public_store = content == 'html' and urlsplit(url).hostname in ('cafebazaar.ir','myket.ir')
+    if public_store:
+        from . import __version__
+        headers.setdefault('User-Agent', 'Sani/'+__version__+' (+https://github.com/sayyadi-navid/sani-ideyab)')
+        headers.setdefault('Accept-Language','fa-IR,fa;q=0.9,en;q=0.6')
+    started=time.monotonic()
     try:
         data = json.dumps(payload).encode('utf-8') if payload is not None else None
         req=Request(url,headers=headers,data=data)
@@ -141,6 +148,22 @@ def _get(url, content, opener, headers=None, permit_redirect=True, payload=None,
                           observed_url=rsp.geturl() if callable(getattr(rsp,"geturl",None)) else None)
     except HTTPError as exc:
         after = exc.headers.get("Retry-After") if exc.headers else None
+        if public_store:
+            from .http_diagnostics import delay,diagnose
+            from .execution import read_limit
+            after=delay(after)
+            if exc.code in BLOCKED or 500<=exc.code<=599:
+                try:
+                    detail=diagnose(exc,read_limit(MAX_BYTES),started,timeout)
+                finally:
+                    exc.close()
+                restricted=exc.code in BLOCKED or detail['hint'] in ('challenge','rate_limit')
+                reason=('access_challenge' if detail['hint']=='challenge' else
+                        'access_or_rate_limit' if restricted else 'http_error')
+                return Result('blocked' if restricted else 'unavailable',http_status=exc.code,
+                              retryable=not restricted and exc.code in TRANSIENT,
+                              reason=reason,retry_after=after,received_bytes=detail['sampled_bytes'],
+                              http_diagnostic=detail)
         if exc.code in BLOCKED:
             return Result("blocked", http_status=exc.code, reason="access_or_rate_limit", retry_after=after)
         if exc.code in REDIRECTS:

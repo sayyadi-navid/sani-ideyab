@@ -262,6 +262,7 @@ class VerifiedWindow:
         # Bind this separately from expiry, source stops and transport failures.
         self.dispatched = None
         self.main, self.error, self.block = None, None, None
+        self.http_failure=None
         self.closed = False
         self.seen = set()
         self._conn = None
@@ -291,6 +292,8 @@ class VerifiedWindow:
             extra['list_read']=dict(self.list_read)
         if self.inspection is not None:
             extra['inspection']=self.inspection
+        if getattr(self,'http_failure',None):
+            extra['http_failure']=self.http_failure
         return dict(**extra,version=VERSION, calls=self.count, body_bytes=self.size,
                     filtered=self.filtered, skipped=self.skipped, error=self.error, denied=self.block,
                     tls_verify_code=self.outer_failure,
@@ -369,6 +372,13 @@ class VerifiedWindow:
         sock.settimeout(self.remaining())
         response = conn.getresponse()
         status = response.status
+        if status in (500,502,503,504):
+            # Record the observed hop, never the request, reply or browser identifiers.
+            from .http_diagnostics import delay
+            self.http_failure=dict(status=status,step=('control' if self.op=='check' else
+                 'preflight' if preflight else 'review_list' if exact else
+                 'document' if req.url==self.url else 'resource'),
+                 retry_after=delay(response.getheader('Retry-After')),origin='unknown')
         if exact:
             self.list_read['options_status' if preflight else 'post_status']=status
         if status in policy.ACCESS_HTTP or status in (407,451):

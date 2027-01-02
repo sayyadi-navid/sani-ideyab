@@ -20,6 +20,7 @@ import time
 from evidence import normalize_ingest_date, validate as validate_row
 from . import adapters, competitors, research_policy as rp, staged_budget as sb
 from .models import Job, fingerprint
+from . import shared_budget as pool
 from .transport import Result
 from .workflow import atomic_text, emit
 from . import research_receipt as rr
@@ -192,6 +193,10 @@ def start(cfg):
                 'initial_approval': None, 'batches': [], 'initial_cohort_frozen': False,
                 'forecast_history': [], 'execution_kind': None, 'first_locked_snapshot': None}}
     if p.get('refresh'):refresh.seed(s)
+    for row in (pool.policy(p) or {}).get('targets',()):
+        _register(s,row['store'],[dict(package=row['package'],url=row['url'])],
+                  _task('public_target',row['store'],family='declared_public_url',
+                        package=row['package'],origin='explicit'),at)
     if p.get('public_profile_targets'):
         for row in p['public_profile_targets']:
             _register(s,row['store'],[dict(package=row['package'],url=row['url'])],
@@ -222,12 +227,15 @@ def _authority(s):
     totals = {'requests': 0, 'seconds': 0, 'records': 0, 'wall_seconds': 0, 'model_seconds': 0, 'retry_reserve': 0,
               'stages': dict.fromkeys(sb.STAGES, 0), 'per_provider': dict.fromkeys(sb.PROVIDERS, 0), 'resources':dict.fromkeys(meter.MAX,0)}
     for i, batch in enumerate(a['batches']):
-        b = sb.validate_budget(batch['limits'])
+        b = sb.validate_budget(batch['limits'], shared=bool((i==0 or pool.closed(batch)) and pool.policy(p)))
         authorization = batch['approval']
         require(batch['index'] == i and isinstance(authorization, dict), 'batch sequence drift')
-        if 'parent_sha256' in authorization:
+        if pool.closed(batch):
+            require(i==len(a['batches'])-1 and i>0,'balance must close the study')
+            pool.final_check(p,a['batches'][:i],s['receipts'][:batch['start_receipt']],batch)
+        elif 'parent_sha256' in authorization:
             from .delivery import check_child
-            check_child(p, a['batches'][:i], authorization)
+            check_child(p, a['batches'][:i], authorization,s['receipts'][:batch['start_receipt']])
         else:
             require(authorization.get('user_confirmed') is True, 'missing explicit batch authority')
         if i == 0:
@@ -253,6 +261,7 @@ def _authority(s):
             totals[k] += b[k]
         for k in ('stages', 'per_provider','resources'):
             for name in totals[k]: totals[k][name] += b[k][name]
+    pool.reconcile(s,totals)
     require(totals == s['budget'], 'unapproved aggregate budget mutation')
     ra.validate(s)
 
@@ -414,7 +423,8 @@ def _can(s, t, *, delay=0):
             and rem['wall_seconds'] >= s['research18']['policy']['min_timeout'] + delay and rem['records'] > 0
             and (t['stage'] != 'analysis' or rem['model_seconds'] > 0)
             and t['provider'] not in s['blocked_providers'] + s['unavailable_providers']
-            and rp.route_eligible(s, t, s['elapsed_seconds']))
+            and rp.route_eligible(s, t, s['elapsed_seconds'])
+            and pool.ready(s,t,rem))
 
 
 def _freeze(s):
@@ -979,7 +989,10 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
         if user_choice is not None:
             require(s['research110']['initial_approval'] is not None, 'no initial consent')
             require(confirmed or user_choice.get('choice') in ('draft', 'narrow'), 'public access confirmation required')
-            if 'parent_sha256' in user_choice:
+            if type(user_choice) is pool.FinalPages:
+                pool.activate(s,user_choice)
+                _authority(s)
+            elif 'parent_sha256' in user_choice:
                 from .delivery import activate, DerivedCampaign
                 require(type(user_choice) is DerivedCampaign,'use the verified campaign builder')
                 activate(s, dict(user_choice), approved_plan)
@@ -1029,7 +1042,13 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
                 if not s['research110']['initial_cohort_frozen'] and not any(t['stage'] in ('discovery', 'host_discovery') and _can(s, t, delay=2 if s['receipts'] else 0) for t in tasks):
                     _freeze(s); checkpoint = _save(store, root, s, 'initial_cohort_frozen'); tasks = pending(s)
                 # Retry authority never increases first-attempt stage capacity.
-                native_tasks = [t for t in tasks if not host_action(t)]
+                native_tasks = pool.order(s,[t for t in tasks if not host_action(t)])
+                if pool.policy(s['plan']) and pool.closed(s['research110']['batches'][-1]):
+                    native_tasks=[t for t in native_tasks if t['stage'] in pool.PAGES]
+                if pool.policy(s['plan']) and len(s['research110']['batches'])==1:
+                    capacity=pool.allocation(s)
+                    if not capacity['http_left']:break
+                    native_tasks=[t for t in native_tasks if capacity['source_left'].get(t['provider'])]
                 native_tasks.sort(key=lambda t: 0 if rp.task_state(s, t).get('state') == 'cooldown' else 1)
                 selected = next((t for t in native_tasks if _can(s, t, delay=2 if s['receipts'] else 0)), None)
                 if selected is None:
@@ -1121,6 +1140,9 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
                 rec['timing_outcome'] = {'attempt_duration_seconds': rec['seconds'], 'duration_status': 'observed',
                                          'dispatch_confirmed': True, 'observed_at_commit': rr.observe_state(s),
                                          'charged_at_commit': rr.charge_snapshot(s)}
+                if getattr(r,'http_diagnostic',None):
+                    rec['http_diagnostic']=r.http_diagnostic
+                    rec['error_body_retained']=False
                 rp.classify(s, t, r, rec, s['elapsed_seconds'])
                 if rec['failure_class'] == 'access_restricted' and provider not in s['blocked_providers']:
                     s['blocked_providers'].append(provider)
@@ -1139,6 +1161,9 @@ def run(cfg, workspace, *, confirmed=False, approved_plan=None, user_choice=None
                                            provenance={'task_id':t['id'],'error_type':type(exc).__name__})
                 meter.finish(rec,len(s['raw_rows'])-raw_start)
                 ea.attach(rec, s['raw_rows'][raw_start:], s['registry'], s['plan']['scope'],plan=s['plan'])
+                if pool.policy(s['plan']) and rec.get('retry_decision')=='scheduled':
+                    rp.task_state(s,t)['state']='exhausted'
+                    rec.update(task_state='exhausted',retry_decision='no_retry_authority')
                 if rec.get('retry_decision') == 'scheduled' and rp.task_state(s,t).get('state') == 'cooldown':
                     rec['retry_eligible_at'] = rp.task_state(s,t)['eligible_at']
                 ra.finish(s, rec)
@@ -1224,6 +1249,9 @@ def report(s, root=None, *, store=None, checkpoint=None):
         'record_budget_accounting': {'raw_received': len(s['raw_rows']), 'retained': len(c['rows']), 'cap': s['budget']['records'],
             'raw_indivisible_page_spill': max(0, len(s['raw_rows'])-s['budget']['records'])},
         'implementation_authorized': False, 'scheduler_authorized': False, 'public_release_authorized': False}
+    if pool.policy(s['plan']):
+        result['shared_budget']=pool.summary(s,entries,tasks)
+        result['unused_capacity']['automatically_transferred']=any(result['shared_budget']['above_initial_store_target'].values())
     if s['plan'].get('refresh'):result['monitor_comparison']=refresh.compare(s)
     validation_reasons=Counter(reason for e in entries for reason in (e.get('pdp_validation') or {}).get('reasons',[]))
     result['review_dispositions']=dict(Counter((r.get('review_admission') or {}).get('disposition',r['status'])

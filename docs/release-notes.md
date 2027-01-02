@@ -1,17 +1,17 @@
-# سانی ۱٫۱۱٫۱۲ | Sani 1.11.12
+# سانی ۱٫۱۱٫۱۳ | Sani 1.11.13
 
-## از جست‌وجوی گسترده تا تصمیم محصول
+## بودجهٔ مشترک برای پژوهش بازار
 
-پژوهش را از نیاز مخاطب، واژه‌های متفاوت و راه‌حل‌های جایگزین آغاز کنید یا مجموعهٔ مشخصی از محصولات را برای مقایسه برگزینید. پیش از اجرا، مسیرهای جست‌وجو و بودجهٔ هر مرحله را ببینید.
+در شروع پژوهش، سقف کل عملیات و منابع مجاز را یک‌جا تأیید کنید. سانی با مشاهدهٔ نتایج جست‌وجو، زمان پاسخ، تنوع محصولات و امکان ادامهٔ نظرها، اولویت خواندن صفحات را تنظیم می‌کند. سهمی که در یک فروشگاه کاربرد ندارد می‌تواند در همان دامنهٔ مصوب به صفحات فروشگاه دیگر برسد.
 
-گزارش فارسی چهار بخش دارد. از پیشنهاد مدیریتی به تحلیل رقبا و تجربهٔ کاربران، نیازمندی‌های نمونه و ارزیابی فنی بروید. کنار هر تصمیم، نمونه‌های مرتبط و نقش شواهد مخالف را بخوانید. برای سنجش اتکای یک یافته به یک محصول، ببینید با کنار گذاشتن پرنظرترین برنامه چه شواهدی باقی می‌ماند. دفتر کامل شواهد در پروندهٔ خصوصی حفظ می‌شود.
+در کنار عبارت‌های جست‌وجو می‌توانید نشانی محصولات شناخته‌شده را هم از ابتدا به طرح اضافه کنید. گزارش فارسی، منشأ این نمونه‌ها و وضعیت هر مسیر را نشان می‌دهد. دفتر پژوهش، صف کارهای باقی‌مانده را از اقدام‌هایی که همین حالا امکان اجرای آن‌ها وجود دارد جدا می‌کند.
 
-[دریافت اسکیل](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.12/sani-ideyab-v1.11.12-skill.zip) · [نصب روی ویندوز و لینوکس](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.12/docs/quickstart.fa.md)
+[دریافت اسکیل](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.13/sani-ideyab-v1.11.13-skill.zip) · [نصب و شروع](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.13/docs/quickstart.fa.md)
 
-## From market discovery to product decisions
+## Plan once and adapt to the evidence
 
-Choose a multi-query market study or a comparison of named products. Review the search coverage and budget before starting.
+Set an overall action budget, choose the public sources and review the plan. Sani adjusts product selection as it observes response times, new listings and visible review controls. A shared plan can direct unused capacity to another approved store and return unspent review actions to product research.
 
-Read the executive brief, discovery findings, requirements and technical feasibility in one linked Persian report. Inspect supporting and opposing examples and see how well each finding holds up when the most reviewed app is set aside. Keep the complete evidence and optional archival edition in the private case.
+Include known reference products alongside discovery. The study distinguishes declared references from new search results, records the affected HTTP step and separates pending work from currently eligible actions.
 
-[Download the Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.12/sani-ideyab-v1.11.12-skill.zip) · [Windows and Linux setup](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.12/docs/quickstart.md)
+[Install Sani](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.13/docs/quickstart.md) · [Plan a study](https://github.com/sayyadi-navid/sani-ideyab/blob/v1.11.13/skill/ideayab/references/delivery.md)

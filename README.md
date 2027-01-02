@@ -4,13 +4,13 @@
 
 [فارسی](README.fa.md) · [Quickstart](docs/quickstart.md) · [Chat guide](IDEAYAB-CHAT.md) · [Evidence model](docs/architecture-overview.md) · [Changelog](CHANGELOG.md)
 
-**[Stable v1.11.12](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.12)** · Native Windows and Linux · [Download Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.12/sani-ideyab-v1.11.12-skill.zip) · [Release notes](docs/release-notes.md)
+**[Stable v1.11.13](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.13)** · Native Windows and Linux · [Download Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.13/sani-ideyab-v1.11.13-skill.zip) · [Release notes](docs/release-notes.md)
 
 Sani helps teams assess an idea or discover needs for a specific audience. Start with the user and the outcome they want. Plan a search, compare competing solutions and trace the decision draft back to supporting and opposing observations.
 
 Start with a market study across both stores or name a specific set of products. Sani groups findings by distinct apps and shows how much support remains when the most reviewed app is set aside. The reading edition brings the strongest examples and counterexamples into the decisions they inform. Keep the complete evidence index alongside the study for later review.
 
-Approve the study budget and schedule together. Follow the [delivery workflow](skill/ideayab/references/delivery.md) to receive one illustrated Persian PDF. A browser edition presents the same study. Each chapter answers a different question.
+Approve the study budget and schedule together. With a [shared action budget](skill/ideayab/references/delivery.md), Sani can use available capacity across approved stores, reserve actions for visible review controls and spend the remaining balance on eligible product pages. Follow the [delivery workflow](skill/ideayab/references/delivery.md) to receive one illustrated Persian PDF. A browser edition presents the same study. Each chapter answers a different question.
 
 1. **Executive brief** — Which decision is on the table, and what would change it?
 2. **Product discovery** — Which searches, listings and reviews support or challenge the need?
@@ -37,7 +37,7 @@ Sani waves hello and reaches for a magnifier during research. Ask “Show me San
 ### Choose a starting point
 
 - **Conversation.** Use the [chat guide](IDEAYAB-CHAT.md). Try “Assess an Android inventory counter for small shops in Iran.” The workflow plugin prepares a preview without running the engine.
-- **Local evaluation.** Follow the [quickstart](docs/quickstart.md) to run synthetic examples offline. The Python distribution is `1.11.12`. Run the workspace preflight before requesting permission.
+- **Local evaluation.** Follow the [quickstart](docs/quickstart.md) to run synthetic examples offline. The Python distribution is `1.11.13`. Run the workspace preflight before requesting permission.
 - **Analysis.** Track each listing, page status and attributable review separately. Distinguish publisher statements, user experience and hypotheses. Compare competitor role, strength and feature overlap independently. Keep active installs and downloads separate.
 - **Bazaar and Myket.** Plan public searches and read product descriptions and visible reviews. [Check browser readiness](skill/ideayab/references/browser.md) separately for interactive reviews and inspect progress by store.
 
@@ -45,6 +45,6 @@ Sani waves hello and reaches for a magnifier during research. Ask “Show me San
 
 Review supporting and opposing evidence alongside existing solutions. See which priorities change when you narrow the audience, then connect a finding to a proposed feature, user flow and acceptance criteria.
 
-[Downloads](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.12) · [Install the skill](skill/ideayab/INSTALL.md) · [Package guide](docs/validation.md)
+[Downloads](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.13) · [Install the skill](skill/ideayab/INSTALL.md) · [Package guide](docs/validation.md)
 
 [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [MIT for code and documentation](LICENSE) · [Brand rights](NOTICE)

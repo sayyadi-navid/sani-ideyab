@@ -57,3 +57,5 @@ A retry reserve buys only a named cooldown task in its approved provider and pha
 ## Conversation display
 
 `presence.py` maps recorded status to a local presentation. CLI projections carry a `sani-presence/1` descriptor outside plans and receipts. A host may attach a verified image on a pose change. Consent, collection, evidence and budget records remain independent. Named exports use exclusive publication. The HTML card uses a local picture source and the operating system motion preference. The separate pose gallery reads no case, accepts no content from external pages and uses only its bundled, hash-pinned playback controls.
+
+The shared market contract in `shared_budget.py` prices alternate uses of a single action. The signed maximum, store ceilings and purpose remain independent of the estimate. The receipt counts active, exhausted and reserved work separately. The error classifier stores only bounded categories and header presence.

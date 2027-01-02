@@ -7,6 +7,7 @@ from . import review_campaign as rc, staged_budget as sb, research110 as engine
 from .execution import require
 from .models import fingerprint as fp
 from . import review_route as routes
+from . import shared_budget as pool
 
 VERSION = 'sani-delivery/2'
 COMMANDS = ('sani-plan','sani-run','sani-deliver')
@@ -26,6 +27,10 @@ def commands(sub):
         if name=='sani-plan':
             p.add_argument('--study-scope',choices=('auto','market','targeted','diagnostic','refresh'),default='auto')
             p.add_argument('--output',required=True,help='New prepared config outside the workspace')
+            p.add_argument('--shared-budget',action='store_true',help='Pool actions between approved stores and open stages before approval')
+            p.add_argument('--store-limits',help='JSON file with hard bazaar and myket action ceilings in shared mode')
+            p.add_argument('--reference',action='append',default=[],metavar='STORE:PACKAGE',help='Named independent public PDP, separate from search')
+            p.add_argument('--expected-clicks',type=int,default=3,help='Forecast only, never a depth cutoff')
             p.add_argument('--review-depth',type=int,help='Model public Bazaar continuations per product for the initial approval, not an item cutoff')
             p.add_argument('--resume-from',help='Verified prior market-report.json for a new, charged exact-prefix check')
             p.add_argument('--expect-prior',help='Trusted prior receipt digest (never a grant)')
@@ -47,6 +52,7 @@ def commands(sub):
             p.add_argument('--store',choices=('bazaar','myket'))
             p.add_argument('--browser',default='auto')
             action=p.add_mutually_exclusive_group()
+            action.add_argument('--settle-pool',action='store_true',help='Use residual action and page authority after a resolved queue. Closes the review phase.')
             action.add_argument('--review-preview',action='store_true',help='Read the eligible queue without contacting a source')
             action.add_argument('--start-handoff',action='store_true',help='Reserve the single TLS check for the approved host')
             action.add_argument('--host-capabilities',help='Current official browser capabilities bound to this queue')
@@ -84,7 +90,7 @@ def contract(cfg, p):
     require(p['native'] and p.get('page_contract') and 'public_technical_target' not in p
             and not p['budget']['retry_reserve'] and p['budget_mode']=='adaptive',
             'requires native public research, adaptive budgeting and no retries')
-    require(type(d) is dict and set(d)-{'resume'}=={'version','build','config_sha256','case','nonce','issued_at',
+    require(type(d) is dict and set(d)-{'resume','pool'}=={'version','build','config_sha256','case','nonce','issued_at',
             'expires_at','reviews','report','eligibility','maximum','routes'} and
             d['version']==VERSION and d['build']==[__version__,BUILD] and
             d['config_sha256']==fp({k:v for k,v in cfg.items() if k!='delivery'})
@@ -93,7 +99,9 @@ def contract(cfg, p):
             and 0 < (rc.instant(d['expires_at'])-rc.instant(d['issued_at'])).total_seconds() <= 604800,
             'invalid delivery scope')
     require(all(p['budget']['per_provider'].get(k,0) for k in d['reviews'])
-            and d['maximum']==total(p['budget'],d['reviews']), 'budget or store drift')
+            and d['maximum']==pool.envelope(p['budget'],d['reviews'],d.get('pool')), 'budget or store drift')
+    if 'pool' in d:
+        pool.bind(p,d)
     r=d['routes']
     require(r==routes.policy(r['mode'],r['host'],r['slots'],r['exclude'],r.get('browser_sha256'),
                               prior_ui=r.get('public_ui')), 'route policy drift')
@@ -131,6 +139,7 @@ def prepare(args,root,load):
     require('delivery' not in cfg and 1<=args.valid_for<=604800,'use original config and valid lifetime')
     io.require_ready(root)
     style=reports.preflight(args)
+    proposed='budget' not in cfg
     preview=engine.plan(cfg)
     # Reserve discovery and PDP up front. Never inflate user-specified stage limits.
     if 'budget' not in cfg:
@@ -184,24 +193,34 @@ def prepare(args,root,load):
         expires_at=(at+timedelta(seconds=args.valid_for)).isoformat(),
         reviews=reserve,report=style, eligibility='verified_direct_or_substitute_in_same_case',
         maximum=total(preview['budget'],reserve))
+    shared=getattr(args,'shared_budget',False) or (
+        proposed and getattr(args,'study_scope','auto')=='market')
+    require(shared or not (getattr(args,'reference',None) or getattr(args,'store_limits',None)),
+            'declare a shared study for store caps or reference URLs')
+    if shared:
+        cap=load(args.store_limits) if args.store_limits else None
+        opts=pool.proposal(preview,reserve,cap,args.reference,routing['exclude'],args.expected_clicks)
+        cfg['delivery'].update(pool=opts,maximum=pool.envelope(preview['budget'],reserve,opts))
     if prior:
         cfg['delivery']['resume']=prior
     plan=engine.plan(cfg)
     io.publish(path,reports.product.encoded(cfg))
     return dict(study_frame=frame,review_sizing=advisory,prepared=str(path),plan=plan,approval_sha256=plan['approval_sha256'],
                 maximum=plan['delivery']['maximum'],network_calls=0,grants_authority=False,
+                allocation=plan['delivery'].get('pool'),
                 routes=routing,review_estimate={k:routes.estimate(v,k,route=routing,profiles=min(
-                    preview['budget']['per_provider'][k],preview['budget']['stages']['profile']))
+                    max(0,preview['budget']['per_provider'][k]-frame['search_windows'][k]),
+                    preview['budget']['stages']['profile']))
                     for k,v in reserve.items()})
 
 
-def check_child(parent, prior, choice):
+def check_child(parent, prior, choice, rows=()):
     """Revalidate the derived grant on commit and every subsequent journal audit."""
     policy=parent['delivery']
     grant=choice['plan']
     sel=grant['selection']
     store,=sel['providers']
-    spec=policy['reviews'][store]
+    spec=pool.slots(parent,rows,store,prior)
     c=sel['review_campaign']
     runtime=c.get('runtime')
     require(prior and choice.get('user_confirmed') is None and choice['choice']=='continue'
@@ -214,6 +233,7 @@ def check_child(parent, prior, choice):
     revised=routes.verify_amendment(choice.get('route_proof'),parent,sel['queue_sha256'],store,
             [t['listing_id'] for t in grant['public_review_scope']['targets']])
     if revised is not None:
+        require(not pool.policy(parent),'no extra control in pool')
         allotment=revised
     require(sel['stages']==['reviews'] and sel['review_set'] and sel['queue_sha256']
             and not set(sel)&{'route_health','action_limits'}
@@ -263,7 +283,7 @@ def activate(s,choice,approval):
     require(routes.permitted(s,store) and window_open(s) and choice['parent_sha256']==approval,
             'no automatic continuation from an unresolved or stopped case')
     grant=choice['plan']
-    check_child(s['plan'],s['research110']['batches'],choice)
+    check_child(s['plan'],s['research110']['batches'],choice,s['receipts'])
     if choice.get('route_proof'):
         kind='handoff' if 'handoff' in grant['selection']['review_campaign'] else 'local'
         targets=grant['public_review_scope']['targets']
@@ -299,7 +319,7 @@ def _transit(store,ids,proof,route):
 def derive(state,queue,store,probe,approval,*,proof=None,managed=None):
     from . import review_queue,review_runtime
     parent=state['plan']['delivery']
-    spec=parent['reviews'][store]
+    spec=pool.slots(state['plan'],state['receipts'],store,state['research110']['batches'])
     if proof or state['plan']['scope']['dataset']!='synthetic':
         spec=routes.available(spec,store,parent['routes'])
     ids=[t['listing_id'] for t in routes.tasks_for(state,queue,store)]
@@ -349,17 +369,23 @@ def review(args,root,cfg,load):
     ids=[t['listing_id'] for t in tasks]
     q=queue['queue_sha256']
     routing=policy['routes']
+    funded=pool.slots(parent,state['receipts'],store,state['research110']['batches'])
+    minimum=pool.control_count(parent,store)+(2 if store=='bazaar' else 1)
+    if ids and funded['requests']<minimum:
+        return dict(store=store,targets=ids,queue_sha256=q,network_calls=0,terminal=False,
+                    remaining=funded['requests'],review_status='insufficient_shared_capacity')
     meta=dict(store=store,queue_sha256=q,targets=ids,counts=queue['counts'][store],
               excluded=routes.excluded(state,queue,store),
-              costs=routes.estimate(policy['reviews'][store],store,tasks,state['receipts'],route=routing),
+              funded=funded,costs=routes.estimate(funded if ids else policy['reviews'][store],store,tasks,state['receipts'],route=routing),
               owner_choices=0,approval_sha256=args.approve_plan,automatic_replay=False)
     renewal=getattr(args,'approve_control_renewal',None)
     if renewal is not None:
+        require(not pool.policy(parent),'no control replay in shared scope')
         require(ids and routing['mode'] in ('system','system-ui','system-list','system-reviews') and not args.review_preview and not args.start_handoff
                 and not args.host_proof and not args.host_capabilities and
                 routes.amendment_for(root,parent,q,store,ids)['approval_sha256']==renewal,
                 'explicit control amendment approval required')
-    if args.review_preview and ids and routing['mode'] in ('system','system-ui','system-list','system-reviews') and routes._paths(root,args.approve_plan,store)[0].exists():
+    if args.review_preview and ids and not pool.policy(parent) and routing['mode'] in ('system','system-ui','system-list','system-reviews') and routes._paths(root,args.approve_plan,store)[0].exists():
         meta['control_spent']=True
         try:
             amendment=routes.amendment_for(root,parent,q,store,ids)
@@ -430,7 +456,26 @@ def execute(args,load):
     require(reports.preflight(args)==parent['delivery']['report'],'report style changed')
     if getattr(args,'approve_control_renewal',None) is not None:
         require(args.store and args.review_model and args.expect_model,'amendment applies only to a reviewed queue')
-    if (args.review_model or args.expect_model or args.store or args.start_handoff
+    if getattr(args,'settle_pool',False):
+        require(pool.policy(parent) and args.review_model and args.expect_model and
+                not any((args.store,args.host_proof,args.host_capabilities,args.approve_control_renewal)),
+                'settlement needs the latest model in a shared plan')
+        s=engine.operator_state(root)
+        s.pop('state_sha256',None)
+        require(s['plan']==parent,'settlement scope mismatch')
+        choice=pool.settle(s,root,load(root/'market-report.json'),load(args.review_model),args.expect_model)
+        if choice is None:
+            return dict(review_status='no_remaining_page_capacity',network_calls=0,terminal=False)
+        kwargs={}
+        if args.fixtures:
+            require(cfg['intake']['dataset']=='synthetic','fixtures require synthetic data')
+            clock=engine.FixtureClock()
+            kwargs=dict(clock=clock,sleep=clock.sleep,fixture=True,
+                        transport=engine.FixtureTransport(args.fixtures,clock))
+        else:
+            require(cfg['intake']['dataset']=='real','synthetic run needs fixtures')
+        result=engine.run(cfg,root,confirmed=True,approved_plan=args.approve_plan,user_choice=choice,**kwargs)
+    elif (args.review_model or args.expect_model or args.store or args.start_handoff
             or args.host_proof or args.host_capabilities or args.review_preview):
         result=review(args,root,cfg,load)
         if 'review_status' in result:
@@ -451,5 +496,6 @@ def execute(args,load):
                   review_reserve=list(parent['delivery']['reviews']),
                   noninteractive=True, additional_owner_choices=len(result['choices']))
     from .presence import signal,present
+    if 'shared_budget' in result:output['shared_budget']=result['shared_budget']
     output['presentation']=present(signal(result))
     return output

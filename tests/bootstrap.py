@@ -22,7 +22,7 @@ def check_delivery(d, wheelhouse):
     subprocess.run([*pip,'--only-binary=:all:','--require-hashes','-r',root/'tests/report-lock.txt'],
                    check=True,cwd=d,timeout=240)
     if wheelhouse:
-        package,=Path(wheelhouse).resolve().glob('ideayab_engine-1.11.12-*.whl')
+        package,=Path(wheelhouse).resolve().glob('ideayab_engine-1.11.13-*.whl')
     else:
         package=d/'source'
         shutil.copytree(root/'skill',package/'skill',ignore=shutil.ignore_patterns(
@@ -35,6 +35,7 @@ def check_delivery(d, wheelhouse):
     child.pop('PYTHONPATH',None)
     child['SANI_TEST_HTML']=str(d/'synthetic.html')
     subprocess.run([binary,'-B',root/'tests/delivery.py'],check=True,cwd=d,env=child,timeout=600)
+    subprocess.run([binary,'-B',root/'tests/shared.py','-v'],check=True,cwd=d,env=child,timeout=600)
     # Same pinned driver as the Skill. Synthetic wire, no store access.
     subprocess.run([*pip,'--only-binary=:all:','--require-hashes','-r',
                     root/'skill/ideayab/scripts/ideayab_engine/browser-lock.txt'],check=True,cwd=d,timeout=240)

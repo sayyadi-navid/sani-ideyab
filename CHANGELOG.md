@@ -1,5 +1,10 @@
 # Changelog · تغییرات
 
+## v1.11.13 · Stable
+
+- بودجهٔ مشترک را با سقف مشخص برای پژوهش انتخاب کنید. سانی صف محصول را با زمان پاسخ و شواهد تازه تنظیم می‌کند و خطای هر مسیر را جداگانه توضیح می‌دهد.
+- Share an approved action ceiling across stores, include independent reference pages and reconcile the remaining balance against actual review work. Inspect queue readiness and source-specific HTTP observations.
+
 ## v1.11.12 · Stable
 
 - پژوهش چندمسیره، مقایسهٔ فهرست مشخص و آزمون فنی را از یکدیگر جدا کنید. گزارش چهار‌بخشی اکنون پراکندگی شواهد، حساسیت به یک برنامهٔ پرنظر و نمونه‌های موافق و مخالف هر تصمیم را کنار هم نشان می‌دهد.

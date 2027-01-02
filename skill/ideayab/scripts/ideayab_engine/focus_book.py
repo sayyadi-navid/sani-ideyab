@@ -48,9 +48,21 @@ def coverage(b,r,ledger,index,pages,texts,m):
             if leader['new']:
                 msg+=f' بیشترین مدخل تازه در یک صفحه، {fa(leader["new"])} مورد برای «{leader["text"]}» بود.'
             msg+=f' {fa(sum(z["new"]==0 for z in ok))} صفحه نتیجهٔ تازه نداشت.'
+        issues=[v for v in r.get('shared_budget',{}).get('http_issues',[]) if v['source']==store]
+        faults=Counter(v['code'] for v in issues if v['endpoint']==store+':search')
+        if faults:
+            msg+=' پاسخ ناموفق جست‌وجو، '+joined(f'کد {fa(k)} در {fa(n)} تلاش' for k,n in sorted(faults.items()))+'.'
         b.card(label,msg)
     note=joined(views.GAPS.get(k,'وضعیت دیگر')+' '+fa(n) for k,n in sorted(status.items()))
     if totals['maximum']:note+=f'. هزینهٔ ثبت‌شده، {fa(totals["charged"])} اقدام از سقف {fa(totals["maximum"])} اقدام.'
+    flow=r.get('shared_budget')
+    if flow:
+        index['allocation']=flow
+        refs=plan['delivery']['pool']['targets']
+        if refs:
+            note+=f' {fa(len(refs))} نشانی از پیش مشخص بود. اشتراک با جست‌وجو فقط یک بار شمرده شد.'
+        if flow['pending_pages']:
+            note+=f' {fa(flow["pending_pages"])} صفحه در صف بررسی باقی ماند.'
     b.card('سرنوشت مدخل‌ها',note)
     b.section('اعتبار شواهد','از کدام نظرها می‌توان نتیجه گرفت؟',
               'واحد شمارش، متن نظر است. یک نفر ممکن است بیش از یک بار نظر نوشته باشد.','think')

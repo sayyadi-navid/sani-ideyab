@@ -67,9 +67,15 @@ def completed(s):
     return {r['task']['id'] for r in s['receipts'] if not active(s) or task_state(s,r['task']).get('state')!='cooldown'}
 
 
+def source_wait(s,provider,elapsed):
+    until=s.get('research18',{}).get('source_not_before',{}).get(provider,0)
+    return until is None or elapsed+1e-9<until
+
+
 def route_eligible(s,t,elapsed):
     if not active(s):return True
     state=task_state(s,t); route=s['research18']['routes'].get(endpoint(t),{})
+    if source_wait(s,t['provider'],elapsed):return False
     if s['research18']['cancelled'] or state.get('state') in ('healthy','exhausted','permanent_unavailable','access_restricted','cancelled'):return False
     if state.get('state')=='cooldown' and elapsed+1e-9<state['eligible_at']:return False
     if route.get('state') in ('exhausted','access_restricted','permanent_unavailable'):return False
@@ -103,6 +109,8 @@ def classify(s,t,result,rec,elapsed):
         if result.retry_after is not None:
             try:wait=max(wait,int(result.retry_after));allow=wait<=300
             except (ValueError,TypeError):allow=False
+        if result.retry_after is not None and t['provider'] in ('myket','bazaar'):
+            a.setdefault('source_not_before',{})[t['provider']]=elapsed+wait if allow else None
         if route['state']=='half_open':
             route['state']='exhausted';allow=False;rec['retry_decision']='half_open_failed'
         elif route['consecutive_failures']>=pol['circuit_threshold']:

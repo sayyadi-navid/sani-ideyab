@@ -31,6 +31,9 @@ def proposal(folder):
              vocabulary={'offline':'شمارش آفلاین'})
     for page in ledger['listings']:
         lid=page['listing_id']
+        if lid not in m['pages']:
+            assert not page.get('profile')
+            continue
         text=page['profile']['description']
         row=m['pages'][lid]
         quote=dict(start=0,end=len(text),quote=text)

@@ -225,7 +225,10 @@ class Integrated(unittest.TestCase):
     def test_typed_list_with_alert_never_enters_analysis(self):
         self.run_case(True,True)
 
-    def run_case(self,failed,deployed=False):
+    def test_pooled_http_outage_to_independent_reference_to_end(self):
+        self.run_case(False,True,True)
+
+    def run_case(self,failed,deployed=False,pooled=False):
         self.skill=True
         from ideayab_engine.readiness import locate
         exe=str(locate(os.environ.get('SANI_TEST_BROWSER') or 'auto')[1])
@@ -237,16 +240,32 @@ class Integrated(unittest.TestCase):
         cfg=read(self.src)
         cfg['intake']['dataset']='real'
         cfg['records_per_product']=100
+        flags=[]
+        if pooled:
+            cfg['query_plan'].pop('synonyms')
+            cfg['budget'].update(requests=6,stages={'discovery':4,'profile':2},
+                                 per_provider={'bazaar':3,'myket':3})
+            flags=['--shared-budget','--study-scope','market','--reference','bazaar:'+PKG]
         self.src=self.save('synthetic-wire',cfg)
         bodies=read(self.fake)['responses']
         for item in bodies.values():
             item['body']=item['body'].replace(
                 'Ledger Myket experience 5. The shopkeeper needs to compare inventory counts offline.',
                 'As a shopkeeper I prefer paper because my offline count was saved twice.')
+        if pooled:
+            from ideayab_engine import competitors
+            for source in ('bazaar','myket'):
+                bodies[competitors.search_url(source,'manage inventory')]=dict(body='<html></html>')
         def respond(req,timeout):
             self.assertGreater(timeout,0)
             self.assertEqual(req.get_method(),'GET')
             url=req.full_url
+            if pooled and url.startswith('https://cafebazaar.ir/s?'):
+                from urllib.error import HTTPError
+                self.assertIn('Sani/',req.get_header('User-agent'))
+                bodies.pop(url)
+                raise HTTPError(url,503,'simulated',{'Content-Type':'text/html'},
+                                BytesIO(b'maintenance, never-save-me'))
             res=BytesIO(bodies.pop(url)['body'].encode())
             res.status=200
             res.geturl=lambda:url
@@ -257,7 +276,7 @@ class Integrated(unittest.TestCase):
                       patch('urllib.request.OpenerDirector.open',side_effect=respond)):
             guard.start()
             self.addCleanup(guard.stop)
-        self.start('--review-budget',self.save('reserve',limit),'--review-route','system-reviews',
+        self.start(*flags,'--review-budget',self.save('reserve',limit),'--review-route','system-reviews',
                    '--review-browser',exe,'--review-slots','1')
         cfg=read(self.plan)
         with patch.dict(os.environ,{'IDEAYAB_OUTPUT_ROOT':str(self.base)}):
@@ -320,6 +339,12 @@ class Integrated(unittest.TestCase):
             self.assertEqual(sum(q[0]=='POST' for q in network.calls),1 if failed else 2)
             self.assertEqual(sum(q[0]=='OPTIONS' for q in network.calls),1 if failed else 2)
         after=read(self.home/'market-report.json')
+        if pooled:
+            bill=after['shared_budget']
+            self.assertEqual((bill['charged'],bill['maximum'],bill['remaining']),(10,10,0))
+            self.assertEqual(bill['controls'],{'bazaar':1})
+            self.assertEqual([x['observation']['hint'] for x in bill['http_issues']],['maintenance']*2)
+            self.assertNotIn('never-save-me',str(after))
         final=self.cli('sani-deliver','--workspace',self.home,'--expect-receipt',after['receipt_sha256'])
         second=self.cli('sani-deliver','--workspace',self.home,'--expect-receipt',after['receipt_sha256'])
         self.assertEqual(final['pdf_sha256'],second['pdf_sha256'])
