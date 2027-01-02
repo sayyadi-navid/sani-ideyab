@@ -1,4 +1,4 @@
-// Sani 1.11.11. Trusted visible DOM host transcription.
+// Sani 1.11.12. Trusted visible DOM host transcription.
 // One prior market-host-next reservation is mandatory. This module never opens a
 // browser, switches tabs, infers a URL, logs in, calls a service or clicks.
 // The operator performs ONE permitted action and checks the live UI for a

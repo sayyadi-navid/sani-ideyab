@@ -90,7 +90,8 @@ def deliver(root, args, load, expected=None):
         from .review_route import report_status
         diagnostics=report_status(root,receipt)
         control_slots=sum(v['control_reserved'] for v in diagnostics.values())
-        key = fingerprint(['product-study/1',FORMAT,digest,style,editorial,analysis,diagnostics])
+        edition=getattr(args,'edition','decision') if model and model['proposal'].get('study') else 'archive'
+        key = fingerprint(['product-study/1',FORMAT,digest,style,editorial,analysis,diagnostics,edition])
         dest = root/('report-'+key[:20])
         if not dest.exists():
             if editorial is not None:
@@ -104,7 +105,7 @@ def deliver(root, args, load, expected=None):
                 ledger=evidence_ledger(receipt,diagnostics)
                 assets = pages.assets(args.font_regular,args.font_bold,None)
                 require([file_id(f)['sha256'] for f in assets] == style['assets_sha256'], 'style changed')
-                book,index,brief=compile_book(receipt,model,ledger,assets)
+                book,index,brief=compile_book(receipt,model,ledger,assets,edition=edition)
                 content = {'decision-index.json':product.encoded(index),
                            'brief.fa.txt':brief.encode('utf-8'),PDF:pages.print_document(book,assets),
                            HTML:pages.html(book,assets).encode(),
@@ -114,6 +115,7 @@ def deliver(root, args, load, expected=None):
                 if model:
                     content['planning-review.json']=product.encoded(model)
                 check = verify_pdf(content[PDF],len(book))
+                check.update(edition=edition,reading=index.get('inspection'))
                 manifest = dict(binding=product.bind(receipt),schema_version=FORMAT,
                          outcome='advisory_only' if model else 'evidence_draft',
                          model_sha256=model['model_sha256'] if model else None, implementation_authorized=False,

@@ -24,6 +24,7 @@ def commands(sub):
         if name != 'sani-deliver':
             p.add_argument('config')
         if name=='sani-plan':
+            p.add_argument('--study-scope',choices=('auto','market','targeted','diagnostic','refresh'),default='auto')
             p.add_argument('--output',required=True,help='New prepared config outside the workspace')
             p.add_argument('--review-depth',type=int,help='Model public Bazaar continuations per product for the initial approval, not an item cutoff')
             p.add_argument('--resume-from',help='Verified prior market-report.json for a new, charged exact-prefix check')
@@ -33,7 +34,7 @@ def commands(sub):
             p.add_argument('--review-browser',help='Trusted installed browser path or auto for a bound local route')
             p.add_argument('--review-host',help='Approved non-secret host identifier for evidence handoff')
             p.add_argument('--review-exclude',action='append',default=[],metavar='STORE:PACKAGE',
-                           help='Exclude a previously unresolved product from browser actions (repeatable)')
+                           help='Exclude review actions and, for multi-family market studies, the listing itself (repeatable)')
             p.add_argument('--review-slots',type=int,default=2,help='Concurrent retained tabs; actions always serial')
             p.add_argument('--valid-for',type=int,default=86400,help='Seconds from preview to final permitted dispatch')
         elif name=='sani-run':
@@ -51,6 +52,8 @@ def commands(sub):
             action.add_argument('--host-capabilities',help='Current official browser capabilities bound to this queue')
             action.add_argument('--host-proof',help='Capability and measured control from the prepared managed host')
         else:
+            p.add_argument('--edition',choices=('decision','archive'),default='decision',
+                           help='Concise decision book or private full evidence edition')
             output = p.add_mutually_exclusive_group()
             output.add_argument('--plan',help='Completed editorial plan for this exact receipt')
             output.add_argument('--analysis',help='Complete host interpretation and linked decisions')
@@ -137,7 +140,14 @@ def prepare(args,root,load):
             records=min(20000,count*max(40,preview['records_per_product'])),
             stages={'discovery':n,'profile':n},
             per_provider={'bazaar':n,'myket':n})
+        if preview['native'] and not preview.get('refresh') and getattr(args,'study_scope','auto')=='market':
+            from .study_scope import proposal
+            cfg['budget']=proposal(preview)
         preview=engine.plan(cfg)
+    from .study_scope import describe
+    frame=describe(preview,getattr(args,'study_scope','auto'))
+    cfg['study_frame']=frame
+    preview=engine.plan(cfg)
     from . import review_depth as depth
     scenario=getattr(args,'review_depth',None)
     source=getattr(args,'resume_from',None)
@@ -178,7 +188,7 @@ def prepare(args,root,load):
         cfg['delivery']['resume']=prior
     plan=engine.plan(cfg)
     io.publish(path,reports.product.encoded(cfg))
-    return dict(review_sizing=advisory,prepared=str(path),plan=plan,approval_sha256=plan['approval_sha256'],
+    return dict(study_frame=frame,review_sizing=advisory,prepared=str(path),plan=plan,approval_sha256=plan['approval_sha256'],
                 maximum=plan['delivery']['maximum'],network_calls=0,grants_authority=False,
                 routes=routing,review_estimate={k:routes.estimate(v,k,route=routing,profiles=min(
                     preview['budget']['per_provider'][k],preview['budget']['stages']['profile']))

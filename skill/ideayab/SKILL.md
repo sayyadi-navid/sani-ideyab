@@ -3,7 +3,7 @@ name: ideayab
 description: Use Sani IdeYab to assess an idea, discover opportunities for an audience or review a previous study in Persian or English. Return a scoped plan or an evidence-linked decision draft with gaps and counterevidence.
 ---
 
-# Sani | IdeYab · 1.11.11 · 11DEPTH
+# Sani | IdeYab · 1.11.12 · 12FOCUS
 
 ## Show Sani in this conversation
 
@@ -16,6 +16,10 @@ Start with [the workflow](references/workflow.md). See [setup](INSTALL.md) for C
 Stable release for Windows and Linux. Verify the exact installation in [INSTALL.md](INSTALL.md). Never silently fall back to another copy on PATH. The workflow plugin handles intake only.
 
 ## Default research and delivery
+
+For an ordinary market assessment, prepare a real multi-family plan with `--study-scope market`. Vary audience language, task, category and substitute queries. Offer discovery and profile capacity for each store, exploration of related products and a conditional review reserve. Inspect the returned study frame. Do not silently substitute a shortlist, old cohort, diagnostic, or a zero-query run. Use `--study-scope targeted` for explicitly named products, `--study-scope diagnostic` for a technical check. Preserve quarantines with `--review-exclude`.
+
+در تحلیل، همهٔ صفحه‌های معتبر و نظرهای منتخب را تعیین تکلیف کن. در گزارش خواندنی، روی تصمیم‌های تعیین‌کننده، شواهد مستقل، تجربهٔ مخالف و آزمون بعدی تمرکز کن. متن‌های تکراری، فهرست کامل نظرها و جزئیات اجرای ابزار را به گزارش اصلی اضافه نکن. دفتر شواهد و نسخهٔ بایگانی خصوصی‌اند.
 
 Deliver one comprehensive illustrated Persian PDF with four independently navigable sections, in order: executive brief, product discovery, PRD, technical feasibility. The local HTML is an equivalent reading view, share only if requested. Keep the ledger, machine exports and planning files private. Use the shared study contract, including implementation alternatives, negative cases and stop rules. Never invent missing evidence, approvals, benchmarks, dates, revenue or engineering measurements. Do not deliver a factual capture as a completed analysis.
 
@@ -33,7 +37,7 @@ Read [one approved study](references/delivery.md) before proposing a public Andr
 
 ## Check storage before asking for execution
 
-- For real work choose a separate private, writable folder in the approved area. From this Skill use `python -I -S -B check_native.py --workspace ABSOLUTE_CASE`. Use the host’s native Python. Check `11DEPTH` and `READY`. A CLI installation uses `ideayab --build-info` and `ideayab host-capabilities --workspace ABSOLUTE_CASE`.
+- For real work choose a separate private, writable folder in the approved area. From this Skill use `python -I -S -B check_native.py --workspace ABSOLUTE_CASE`. Use the host’s native Python. Check `12FOCUS` and `READY`. A CLI installation uses `ideayab --build-info` and `ideayab host-capabilities --workspace ABSOLUTE_CASE`.
 - Check `storage.workspace=SUPPORTED` before proposing execution. Pass the same path to `sani-plan CONFIG --workspace ABSOLUTE_CASE --output PREPARED` and the eventual research command. A preview without a path cannot attest storage. On failure report the stage and system code, preserve the original case and stop before requesting consent. Never treat a successful local check as network, browser or owner authority.
 - On Windows choose a local fixed NTFS folder. Avoid aliases, junctions and network locations. No WSL, administrator privileges or system policy changes are required.
 

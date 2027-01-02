@@ -219,7 +219,7 @@ def route_text(v):
             f'پایان مستند {fa(v["explicit_ends"])} محصول. نبود دکمه به‌تنهایی پایان فهرست را ثابت نمی‌کند.')
 
 
-def compile_book(receipt,model,ledger,files):
+def compile_book(receipt,model,ledger,files,*,edition='archive'):
     from .product_report import EXPERIENCE
     b=Book(files)
     scope=receipt['scope']
@@ -293,6 +293,9 @@ def compile_book(receipt,model,ledger,files):
         brief.extend([intent.get('rationale') or proposal['distinction'],
                       intent.get('next_test') or first.get('experiment') or proposal['unresolved'],
                       intent.get('stop') or proposal['risk']])
+        if edition=='decision':
+            from .focus_book import compile_focus
+            return compile_focus(b,receipt,model,ledger,index,brief,items,decisions,engineering)
         views.executive(b,proposal,study,items,decisions)
     b.section('روش و پوشش','چه مقدار از برنامهٔ پژوهش اجرا شد؟',
               'بودجهٔ کل و سهمی که در هر مرحله فعال شده، جداگانه گزارش می‌شوند.','research')

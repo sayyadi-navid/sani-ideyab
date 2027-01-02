@@ -54,8 +54,14 @@ def agenda(frontier,entries,plan,blocked,selection):
     """One scheduler for live work, wizard previews and immutable archive previews."""
     from .discovery_frontier import schedule
     selected=set((selection or {}).get('packages',()))
-    ready=[e for e in entries if not e.get('profile') and (not selected or e['package'] in selected)]
+    from .study_scope import quarantined
+    blocked_ids=quarantined(plan)
+    ready=[e for e in entries if not e.get('profile') and e['listing_id'] not in blocked_ids
+           and (not selected or e['package'] in selected)]
     weights={e['listing_id']:rank(e,plan['frontier_scope']) for e in ready}
+    if plan.get('study_frame',{}).get('kind')=='market':
+        from .study_scope import portfolio
+        portfolio(entries, ready, weights)
     primary={e['listing_id'] for e in ready if any(not o.get('parent') for o in e['observations'])}
     work=schedule(frontier,len(ready),eligible_ids=list(weights),blocked_sources=blocked,
                   priorities=weights,primary_ids=primary,all_pages=True)
@@ -78,13 +84,16 @@ def schedule_snapshot(report, details):
     ids=set((report.get('selection') or {}).get('packages',[]))
     first=set((report['frontier'].get('initial_cohort') or {}).get('listing_ids',()))
     lines=[]
+    from .study_scope import quarantined
+    blocked_ids=quarantined(plan)
     for e in entries:
         lid=e['listing_id']
         c=current[lid]
         rec=attempted.get(lid)
         note=details.get(lid,{})
         stage='profile' if lid in first or any(not o.get('parent') for o in e['observations']) else 'exploration'
-        if ids and e['package'] not in ids or c['disposition']=='user_excluded':status='outside_selection'
+        if lid in blocked_ids:status='outside_selection'
+        elif ids and e['package'] not in ids or c['disposition']=='user_excluded':status='outside_selection'
         elif note.get('description_complete') and note.get('application_reason')!='shared_copy_not_independent':status='page_read'
         elif rec and (rec['status'] in ('blocked','access_blocked') or rec.get('http_status')==429):status='restricted'
         elif rec:status='retry_pending' if lid in retries else 'unresolved_attempt'
@@ -93,7 +102,7 @@ def schedule_snapshot(report, details):
         else:status='not_dispatchable'
         lines.append(dict(listing_id=lid,store=e['provider'],package=e['package'],url=e['url'],stage=stage,status=status,initial=lid in first,
                     previous_disposition=c['disposition'],attempt=rec and rec['attempt_id'],
-                    outcome=rec and rec['status'],reason=rec and rec.get('reason') or c['reason'],
+                    outcome=rec and rec['status'],reason='quarantine' if lid in blocked_ids else rec and rec.get('reason') or c['reason'],
                     duplicate_sightings=max(0,len(e['observations'])-1),
                     priority=list(rank(e,plan['frontier_scope'])),**note))
     lat=sb.latency(report)

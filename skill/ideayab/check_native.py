@@ -10,7 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 SCRIPTS = ROOT / 'scripts'
-EXPECTED = {'product': '1.11.11', 'build': '11DEPTH'}
+EXPECTED = {'product': '1.11.12', 'build': '12FOCUS'}
 
 
 def verify_tree():

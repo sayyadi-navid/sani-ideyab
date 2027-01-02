@@ -1,6 +1,6 @@
-# Windows and Linux quickstart · v1.11.11
+# Windows and Linux quickstart · v1.11.12
 
-[فارسی](quickstart.fa.md) · [Standalone guide](../skill/ideayab/INSTALL.md) · [Downloads](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.11)
+[فارسی](quickstart.fa.md) · [Standalone guide](../skill/ideayab/INSTALL.md) · [Downloads](https://github.com/sayyadi-navid/sani-ideyab/releases/tag/v1.11.12)
 
 Use Python 3.10 through 3.14 and a new private project. Keep the old installation with its cases.
 
@@ -14,16 +14,16 @@ Use a dedicated environment for your project, including the browser driver when 
 python -m pip install --only-binary=:all: PyMuPDF==1.26.6
 ```
 
-Launch the Skill with that interpreter and `python -I -B sani.py` from its verified directory. For the CLI use `python -m pip install "./ideayab_engine-1.11.11-py3-none-any.whl[report]"`. Vazirmatn and the Sani illustration travel with the package. Optionally select your own licensed local regular and bold typefaces before planning.
+Launch the Skill with that interpreter and `python -I -B sani.py` from its verified directory. For the CLI use `python -m pip install "./ideayab_engine-1.11.12-py3-none-any.whl[report]"`. Vazirmatn and the Sani illustration travel with the package. Optionally select your own licensed local regular and bold typefaces before planning.
 
 ## Windows PowerShell
 
-Place the [Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.11/sani-ideyab-v1.11.11-skill.zip) and [checksums](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.11/sani-ideyab-v1.11.11-SHA256SUMS.txt) in the project root on local NTFS. Verify the checksum list independently. If you use the Python launcher, substitute `py -3` for `python`.
+Place the [Skill](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.12/sani-ideyab-v1.11.12-skill.zip) and [checksums](https://github.com/sayyadi-navid/sani-ideyab/releases/download/v1.11.12/sani-ideyab-v1.11.12-SHA256SUMS.txt) in the project root on local NTFS. Verify the checksum list independently. If you use the Python launcher, substitute `py -3` for `python`.
 
 ```powershell
-$zip = '.\sani-ideyab-v1.11.11-skill.zip'
+$zip = '.\sani-ideyab-v1.11.12-skill.zip'
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
-$row = Select-String -Path .\sani-ideyab-v1.11.11-SHA256SUMS.txt -Pattern '  sani-ideyab-v1\.11\.11-skill\.zip$'
+$row = Select-String -Path .\sani-ideyab-v1.11.12-SHA256SUMS.txt -Pattern '  sani-ideyab-v1\.11\.12-skill\.zip$'
 if (@($row).Count -ne 1 -or $row.Line.Split(' ')[0] -ne $hash) { throw 'Skill checksum mismatch' }
 if (Test-Path .\.agents\skills\ideayab) { throw 'Choose a new private project' }
 Expand-Archive -LiteralPath $zip -DestinationPath .\.agents\skills
@@ -32,7 +32,7 @@ python -I -S -B .\.agents\skills\ideayab\check_native.py --workspace "$case"
 if ($LASTEXITCODE -ne 0) { throw 'Preflight stopped' }
 ```
 
-Check for `READY` and `11DEPTH`. Open the project in Codex and select its `ideayab` Skill. Try “Evaluate an Android stock counter for small retailers in Iran. Show me the plan and budget first.” A successful preflight grants no authority.
+Check for `READY` and `12FOCUS`. Open the project in Codex and select its `ideayab` Skill. Try “Evaluate an Android stock counter for small retailers in Iran. Show me the plan and budget first.” A successful preflight grants no authority.
 
 ## Linux CLI
 
@@ -40,18 +40,18 @@ Put all seven release assets in a new directory. Use the named source archive. W
 
 ```sh
 set -eu
-sha256sum -c sani-ideyab-v1.11.11-SHA256SUMS.txt
-python3 -m zipfile -e sani-ideyab-v1.11.11-source.zip .
-python3 -m zipfile -e sani-ideyab-v1.11.11-skill.zip .
-wheel='ideayab_engine-1.11.11-py3-none-any.whl'
-digest=$(awk -v f="$wheel" '$2 == f {print $1}' sani-ideyab-v1.11.11-SHA256SUMS.txt)
+sha256sum -c sani-ideyab-v1.11.12-SHA256SUMS.txt
+python3 -m zipfile -e sani-ideyab-v1.11.12-source.zip .
+python3 -m zipfile -e sani-ideyab-v1.11.12-skill.zip .
+wheel='ideayab_engine-1.11.12-py3-none-any.whl'
+digest=$(awk -v f="$wheel" '$2 == f {print $1}' sani-ideyab-v1.11.12-SHA256SUMS.txt)
 test "${#digest}" -eq 64 && printf '%s  %s\n' "$digest" "$wheel" | sha256sum -c - || exit 1
-(cd sani-ideyab-v1.11.11 && sha256sum -c ../sani-ideyab-v1.11.11-files.sha256)
+(cd sani-ideyab-v1.11.12 && sha256sum -c ../sani-ideyab-v1.11.12-files.sha256)
 (cd ideayab && sha256sum -c SHA256SUMS)
 unset PYTHONPATH
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install --no-index --no-deps ./ideayab_engine-1.11.11-py3-none-any.whl
+python -m pip install --no-index --no-deps ./ideayab_engine-1.11.12-py3-none-any.whl
 python -m pip show ideayab-engine
 root=$(python -I -c 'import sysconfig, pathlib; print(pathlib.Path(sysconfig.get_path("purelib")).resolve())')
 python -I -S ideayab/verify_install.py "$wheel" "$digest" "$root" wheel
@@ -68,7 +68,7 @@ ideayab host-capabilities --workspace "$PWD/case-01"
 ideayab market-plan ideayab/examples/config.json --workspace "$PWD/case-01"
 ```
 
-Confirm product `1.11.11` and build `11DEPTH`. Start a new private case for this version. To roll back, reselect the older installation and matching snapshot. Never transfer authority, sessions or outstanding operations.
+Confirm product `1.11.12` and build `12FOCUS`. Start a new private case for this version. To roll back, reselect the older installation and matching snapshot. Never transfer authority, sessions or outstanding operations.
 
 ## Public pages and interactive controls
 
@@ -89,3 +89,7 @@ Use `sani-doctor --workspace CASE --browser auto --probe-browser` offline. Add `
 For the verified system transport, choose `system` for GET-only reads or `system-ui` for bounded anonymous public review pagination. The latter can include one same-origin POST generated by the actual review button within the per-click read allowance. Approval is specific to that behavior. Requests with unsupported arguments stay local.
 
 Opt into `system-list` only after reviewing the additional public origin and CORS permission check in the [route guide](../skill/ideayab/references/routes.md). The existing per-click ceiling includes that check.
+
+## Choose a study
+
+For broad research use `sani-plan CONFIG --study-scope market --workspace CASE --output PREPARED` with the review options in the [delivery guide](../skill/ideayab/references/delivery.md). For named products use `targeted`. For a technical check use `diagnostic`. Review the search families, limits and conditional steps before approval. After adjudication use `sani-deliver --workspace CASE --expect-receipt SHA --analysis AUTHORED.json`. Read the four chapters in the PDF and keep the evidence ledger in the private case. Add `--edition archive` to prepare a detailed copy for internal review.

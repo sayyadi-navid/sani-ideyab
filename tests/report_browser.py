@@ -47,11 +47,12 @@ def check(file, executable='auto'):
                         x.querySelector('.blocks').getBoundingClientRect().bottom-1)
                     }
                 }""")
+                compact=path.name=='concise.html'
                 if (not result['rtl'] or result['font']!=2 or result['broken'] or
-                    result['sheets']!=result['portraits'] or result['references']<10 or
-                    result['links']!=12 or result['overflow'] or result['overlap']):
+                    result['sheets']!=result['portraits'] or result['references']<(6 if compact else 10) or
+                    result['links']!=(4 if compact else 12) or result['overflow'] or result['overlap']):
                     raise ValueError(result)
-                if path.name=='study.html':
+                if path.name=='study.html' or compact:
                     chapters=pg.locator('nav.chapters a')
                     if chapters.count()!=4:raise ValueError('missing chapter link')
                     for i in range(4):

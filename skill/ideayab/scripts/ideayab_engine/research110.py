@@ -165,6 +165,11 @@ def plan(cfg):
         p['coverage_strategy']='Single technical subject. No discovery, related-product expansion or market inference.'
     if p.get('public_profile_targets'):
         p['coverage_strategy']='Explicit public profile cohort. No discovery or expansion. Reviews require a valid page, an evidence-backed competitive role and a separate reserve.'
+    if 'study_frame' in cfg:
+        from .study_scope import describe
+        frame=cfg['study_frame']
+        require(type(frame) is dict and frame==describe(p,frame.get('kind')),'invalid sampling frame')
+        p['study_frame']=deepcopy(frame)
     if 'delivery' in cfg:
         from .delivery import contract
         p['delivery'] = contract(cfg, p)

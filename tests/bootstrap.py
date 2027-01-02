@@ -22,7 +22,7 @@ def check_delivery(d, wheelhouse):
     subprocess.run([*pip,'--only-binary=:all:','--require-hashes','-r',root/'tests/report-lock.txt'],
                    check=True,cwd=d,timeout=240)
     if wheelhouse:
-        package,=Path(wheelhouse).resolve().glob('ideayab_engine-1.11.11-*.whl')
+        package,=Path(wheelhouse).resolve().glob('ideayab_engine-1.11.12-*.whl')
     else:
         package=d/'source'
         shutil.copytree(root/'skill',package/'skill',ignore=shutil.ignore_patterns(
@@ -75,6 +75,8 @@ def main():
                         d/'synthetic.html',args.browser],cwd=d,timeout=120,check=True)
         subprocess.run([new/done['python'],'-I','-B',launcher.parents[2]/'tests/report_browser.py',
                         d/'study.html',args.browser],cwd=d,timeout=120,check=True)
+        subprocess.run([new/done['python'],'-I','-B',launcher.parents[2]/'tests/report_browser.py',
+                        d/'concise.html',args.browser],cwd=d,timeout=120,check=True)
         print('Isolated Playwright',status['interactive']['playwright'],'offline continuity verified')
 
 if __name__=='__main__':

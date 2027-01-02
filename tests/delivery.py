@@ -234,6 +234,60 @@ class Delivery(unittest.TestCase):
         return self.cli('sani-run',self.plan,'--workspace',self.home,'--approve-plan',pin or self.pin,
                       '--public-access-confirmed','--fixtures',self.fake,ok=ok)
 
+    def test_multi_family_and_fixed_scope_are_not_interchangeable(self):
+        from ideayab_engine import study_scope as scope
+        config=synthetic()
+        del config['budget']
+        p=engine.plan(config)
+        config['budget']=scope.proposal(p)
+        projected=engine.plan(config)
+        market=scope.describe(projected,'market')
+        self.assertEqual(market['kind'],'market')
+        self.assertGreaterEqual(len(market['families']),2)
+        with self.assertRaises(ValueError):scope.describe(projected,'targeted')
+        with self.assertRaises(ValueError):scope.describe(engine.plan(synthetic()),'market')
+        config['study_frame']=dict(market,profile_capacity=1)
+        with self.assertRaises(ValueError):engine.plan(config)
+        self.src=self.save('wide',{k:v for k,v in config.items() if k not in ('study_frame','budget')})
+        broad=self.start('--study-scope','market','--review-exclude','bazaar:org.example.stock.bazaar')
+        self.assertEqual(broad['study_frame'],market)
+        self.assertEqual(scope.quarantined(broad['plan']),{'bazaar:org.example.stock.bazaar'})
+        self.assertFalse(broad['grants_authority'])
+
+    def test_uneven_reviews_and_cross_store_conflicts(self):
+        from ideayab_engine.study_evidence import synthesis,select_quotes,quotation
+        pages={'bazaar:a':dict(package='a',application='direct'),
+               'myket:a':dict(package='a',application='direct'),
+               'myket:b':dict(package='b',application='substitute')}
+        cells=[dict(listing_id=k,axis='export',status=x) for k,x in zip(pages,('publisher_claim','publisher_denial','unknown'))]
+        ids=list(pages)
+        texts={str(n):dict(package=ids[i][-1],listing_id=ids[i],cohort='target' if n<211 else 'unspecified',
+                    requests=['save'],signals=['!save','-save']) for n,i in enumerate([0]*208+[1]*2+[2]*3)}
+        d=dict(id='F1',support=['0','210'],counter=['209'])
+        result=synthesis(pages,texts,dict(cells=cells),[d])
+        t,=result['topics']
+        self.assertEqual((t['n'],t['packages'],t['outside']),(211,2,1))
+        self.assertEqual(len(result['unmapped']),208)
+        self.assertEqual(result['features'][0]['counts'],{'conflict':1,'unknown':1})
+        raw={k:dict(text='unstable') for k in texts}
+        self.assertEqual([x[0] for x in select_quotes(d,texts,raw,set())],['support','counter'])
+        self.assertRaises(ValueError,list,select_quotes(dict(d,illustrate={'support':'209'}),texts,raw,set()))
+        self.assertIsNone(quotation('do not publish @test',None))
+        self.assertIsNone(quotation('a '*200,None))
+        self.assertEqual(quotation('a '*200+'some words',dict(quote='some words')),'…some words…')
+
+    def test_new_package_and_undercovered_family_priority(self):
+        from ideayab_engine.study_scope import portfolio
+        def row(pkg,family,complete=False):
+            return dict(listing_id='bazaar:'+pkg,package=pkg,provider='bazaar',
+                        observations=[dict(family=family)],profile={'read':True} if complete else None)
+        done=[row(str(j),'idea',True) for j in range(6)]
+        pending=[row('0','idea'),row('a','idea'),row('b','job')]
+        w={r['listing_id']:(1,1,1) for r in pending}
+        portfolio(done+pending,pending,w)
+        self.assertGreater(w['bazaar:b'],w['bazaar:a'])
+        self.assertGreater(w['bazaar:a'],w['bazaar:0'])
+
     def test_exact_products_from_installed_skill(self):
         self.skill=True
         c=synthetic()
@@ -715,7 +769,36 @@ class Delivery(unittest.TestCase):
         draft=self.run_study()
         a=study_case(Path(draft['report_dir']))
         common=['sani-deliver','--workspace',self.home,'--expect-receipt',draft['receipt_sha256'],'--analysis']
+        primary=self.cli(*common,self.save('decision',a))
+        self.verify(primary)
+        reading=read(Path(primary['decision_index']))
+        self.assertEqual(reading['edition'],'decision')
+        self.assertEqual(len(reading['chapters']),4)
+        self.assertEqual(reading['inspection']['displayed'],2)
+        self.assertEqual(len(reading['evidence']),10)
+        self.assertEqual(reading['analysis']['decisions']['F1']['support']['n'],9)
+        self.assertEqual(reading['analysis']['decisions']['F1']['counter']['n'],1)
+        self.assertLessEqual(reading['page_count'],22)
+        with pymupdf.open(primary['pdf']) as short:
+            self.assertEqual(len(short),reading['page_count'])
+            self.assertIn('prefer paper',' '.join(' '.join(x.get_text().split()) for x in short))
+            self.assertTrue(all(x.get_image_info() for x in short))
+        self.assertIn('prefer paper',Path(primary['html']).read_text(encoding='utf-8'))
+        export=os.environ.get('SANI_TEST_HTML')
+        if export:
+            for field in ('html','pdf'):
+                Path(export).with_name('concise.'+field).write_bytes(Path(primary[field]).read_bytes())
+        self.skill=True
+        again=self.cli(*common,self.save('same',a))
+        self.assertEqual(again['pdf_sha256'],primary['pdf_sha256'])
+        self.skill=False
+        common[1:1]=['--edition','archive']
         out=self.cli(*common,self.save('product',a))
+        self.assertNotEqual(primary['report_dir'],out['report_dir'])
+        self.assertEqual(reading['model'],out['model_sha256'])
+        self.assertEqual(reading['totals'],read(Path(out['decision_index']))['totals'])
+        self.assertLess(reading['page_count'],out['inspected']['pages'])
+        print('DECISION READING',reading['page_count'],reading['inspection'],flush=True)
         self.verify(out)
         book=read(Path(out['decision_index']))
         self.assertEqual([c['title'] for c in book['chapters']],list(CHAPTERS))

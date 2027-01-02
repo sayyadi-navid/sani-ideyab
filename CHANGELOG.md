@@ -1,5 +1,10 @@
 # Changelog · تغییرات
 
+## v1.11.12 · Stable
+
+- پژوهش چندمسیره، مقایسهٔ فهرست مشخص و آزمون فنی را از یکدیگر جدا کنید. گزارش چهار‌بخشی اکنون پراکندگی شواهد، حساسیت به یک برنامهٔ پرنظر و نمونه‌های موافق و مخالف هر تصمیم را کنار هم نشان می‌دهد.
+- Distinguish market discovery from a named cohort or diagnostic. Read one concise four-part report with cross-product sensitivity, selected evidence and linked decisions. Retain the full private index and an optional archival edition.
+
 ## v1.11.11 · Stable
 
 - برای برآورد بودجه، عمق‌های متفاوت فهرست نظرها را مقایسه کنید. متن نمایان، گزیده و پایان مستند را برای هر منبع جدا ببینید. تطبیق دوبارهٔ مسیر از پروندهٔ پیشین با اختیار تازه انجام می‌شود.
